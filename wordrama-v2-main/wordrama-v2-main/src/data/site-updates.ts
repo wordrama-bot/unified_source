@@ -18,6 +18,29 @@ export interface SiteUpdate {
 }
 
 export const siteUpdates: SiteUpdate[] = [
+    {
+    slug: "a-little-holiday-magic",
+    date: "2026-12-01",
+    title: "A Little Holiday Magic",
+    summary:
+      "Celebrate your victories with instant snowfall, an exclusive candy cane celebration for Winter Wonderland, and festive word pack updates.",
+    category: "IMPROVEMENT",
+    content: [
+      "The holidays have arrived at Wordrama, and we're making your victories a little more festive!",
+
+      "We've improved our snowflake win celebrations so that snowflakes now instantly fill your screen as soon as your final tile flips. Enjoy falling, spinning snowflakes without having to wait for the celebration to begin.",
+
+      "Winter Wonderland now has its own exclusive win celebration featuring colorful candy canes that instantly fill your screen and gently tumble through the air. Evergreen Noel and Ice will continue to feature our newly improved snowflake celebrations.",
+
+      "We've also sprinkled a little extra holiday cheer into our classic and Crazy five-letter word packs. SANTA is now an accepted guess and solve!",
+
+      "Happy holidays from Wordrama, and happy puzzling!"
+    ],
+    link: {
+      label: "Play Wordrama",
+      href: "/"
+    }
+  },
   {
     slug: "blank-spaces-and-settings-update",
     date: "2026-11-23",
