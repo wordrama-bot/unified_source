@@ -36,6 +36,8 @@ export function getPermissions(role: AdminRole | string) {
       'entitlements:write',
       'leaderboards:write',
       'system:write',
+      'content:read',
+      'content:write',
     ],
     MODERATOR: [
       'admin:read',

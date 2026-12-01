@@ -45,9 +45,6 @@ module.exports = {
     await config.transform(config, '/free-play'),
     await config.transform(config, '/games/wordrama'),
     await config.transform(config, '/how-to-play'),
-    await config.transform(config, '/whats-new'),
-    await config.transform(config, '/whats-new/2026'),
-    await config.transform(config, '/whats-new/2026/welcome-to-whats-new'),
     await config.transform(config, '/marketplace'),
     await config.transform(config, '/marketplace/word-packs'),
     await config.transform(config, '/privacy-policy'),
@@ -70,7 +67,7 @@ module.exports = {
       //},
     ],
     additionalSitemaps: [
-      //'https://example.com/my-custom-sitemap-1.xml',
+      'https://wordrama.io/whats-new-sitemap.xml',
     ],
   },
 }

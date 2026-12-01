@@ -6,6 +6,7 @@ import playerController from '../../controllers/player';
 import leaderboardController from '../controllers/leaderboard';
 import freePlayController from '../../controllers/freePlay';
 import referralsController from '../../controllers/referrals';
+import { publishedSiteUpdates } from './siteUpdates.js';
 
 const referralLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -20,6 +21,7 @@ const referralLimiter = rateLimit({
 // });
 
 export const router = express.Router();
+router.get('/site-updates', publishedSiteUpdates);
 
 /* Get routes */
 // Public routes should be read-only

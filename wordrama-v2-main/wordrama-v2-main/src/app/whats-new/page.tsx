@@ -1,9 +1,8 @@
 ﻿import Link from "next/link";
-import {
-  getSortedUpdates,
-  getUpdateYears,
-  type UpdateCategory,
-} from "@/data/site-updates";
+import type { UpdateCategory } from "@/data/site-updates";
+import { getPublishedUpdates, yearsFor } from "@/data/published-site-updates";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "What's New | Wordrama",
@@ -30,9 +29,9 @@ function formatDate(date: string) {
   );
 }
 
-export default function WhatsNewPage() {
-  const updates = getSortedUpdates();
-  const years = getUpdateYears();
+export default async function WhatsNewPage() {
+  const updates = await getPublishedUpdates();
+  const years = yearsFor(updates);
 
   return (
     <main className="min-h-screen bg-bg px-5 py-12 text-text dark:bg-darkBg dark:text-darkText">

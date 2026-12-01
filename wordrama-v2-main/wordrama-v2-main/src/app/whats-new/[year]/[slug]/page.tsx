@@ -1,23 +1,25 @@
 ﻿import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  getSortedUpdates,
-  getUpdateBySlug,
-} from "@/data/site-updates";
+import { getPublishedUpdates } from "@/data/published-site-updates";
 
-export function generateStaticParams() {
-  return getSortedUpdates().map((update) => ({
-    year: update.date.slice(0, 4),
-    slug: update.slug,
-  }));
+export const dynamic = "force-dynamic";
+
+type Params = { year: string; slug: string };
+async function findUpdate(params: Params) {
+  return (await getPublishedUpdates()).find(u => u.slug === params.slug && u.date.slice(0,4) === params.year);
+}
+export async function generateMetadata({ params }: { params: Params }) {
+  const update = await findUpdate(params);
+  if (!update) notFound();
+  return { title: update.seo_title || `${update.title} | Wordrama`, description: update.seo_description || update.summary, alternates: { canonical: `https://wordrama.io/whats-new/${params.year}/${params.slug}` } };
 }
 
-export default function UpdateDetailPage({
+export default async function UpdateDetailPage({
   params,
 }: {
   params: { year: string; slug: string };
 }) {
-  const update = getUpdateBySlug(params.slug);
+  const update = await findUpdate(params);
 
   if (
     !update ||

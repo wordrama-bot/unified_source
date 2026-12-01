@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import AdminAnalytics from "@/components/admin/AdminAnalytics";
+import Link from "next/link";
 import {
   useGetAdminMeQuery,
   useGetAdminOverviewQuery,
@@ -115,6 +116,13 @@ export default function AdminDashboardPage() {
         </p>
       </div>
 
+      {(adminMe?.data?.permissions?.includes("*") || adminMe?.data?.permissions?.includes("content:read")) && (
+        <section className="mb-6 rounded-xl border bg-card p-5">
+          <h2 className="text-xl font-semibold">Content Management</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Manage What's New announcements.</p>
+          <Link href="/admin/site-updates" className="mt-3 inline-block font-semibold underline">Manage Site Updates</Link>
+        </section>
+      )}
       {overviewError && (
         <div className="mb-6 rounded-lg border border-red-500/40 p-4 text-red-500">
           Unable to load dashboard overview.

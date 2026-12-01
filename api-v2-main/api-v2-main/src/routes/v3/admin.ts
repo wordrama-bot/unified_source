@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import adminController from '../../controllers/admin';
+import { siteUpdatesAdminRouter } from './siteUpdates.js';
 import {
   requireAdmin,
   requireAdminPermission,
@@ -8,6 +9,7 @@ import {
 export const router = Router();
 
 router.use(requireAdmin);
+router.use('/site-updates', siteUpdatesAdminRouter);
 
 router.get('/me', adminController.me);
 

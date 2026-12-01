@@ -1,17 +1,10 @@
 ﻿import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  getUpdateYears,
-  getUpdatesByYear,
-} from "@/data/site-updates";
+import { getPublishedUpdates } from "@/data/published-site-updates";
 
-export function generateStaticParams() {
-  return getUpdateYears().map((year) => ({
-    year: String(year),
-  }));
-}
+export const dynamic = "force-dynamic";
 
-export default function YearArchivePage({
+export default async function YearArchivePage({
   params,
 }: {
   params: { year: string };
@@ -20,7 +13,7 @@ export default function YearArchivePage({
 
   if (!Number.isInteger(year)) notFound();
 
-  const updates = getUpdatesByYear(year);
+  const updates = (await getPublishedUpdates()).filter(update => update.date.slice(0,4) === params.year);
 
   if (updates.length === 0) notFound();
 
