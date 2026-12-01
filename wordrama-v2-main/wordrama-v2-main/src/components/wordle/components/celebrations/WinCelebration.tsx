@@ -3,6 +3,7 @@
 import Confetti from 'react-confetti';
 import Snowflake from '@/components/Snowflake';
 import { THEME_IDS } from '@/config/themes';
+import { PirateGoldCoins } from './PirateGoldCoins';
 import { MatrixCodeRain } from './MatrixCodeRain';
 import { LightsaberRain } from './LightsaberRain';
 import { AutumnLeaves } from './AutumnLeaves';
@@ -27,6 +28,10 @@ export function WinCelebration({
     THEME_IDS.ICE,
     THEME_IDS.EVERGREEN_NOEL,
   ];
+
+  if (themeId === THEME_IDS.PIRATE) {
+    return <PirateGoldCoins />;
+  }
 
   if (themeId === THEME_IDS.MATRIX) {
     return <MatrixCodeRain />;
