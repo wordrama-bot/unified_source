@@ -6,6 +6,7 @@ import { THEME_IDS } from '@/config/themes';
 import { MatrixCodeRain } from './MatrixCodeRain';
 import { LightsaberRain } from './LightsaberRain';
 import { AutumnLeaves } from './AutumnLeaves';
+import { WinterWonderlandCandyCanes } from './WinterWonderlandCandyCanes';
 
 type WinCelebrationProps = {
   enabled: boolean;
@@ -25,7 +26,6 @@ export function WinCelebration({
   const snowThemeIds: readonly string[] = [
     THEME_IDS.ICE,
     THEME_IDS.EVERGREEN_NOEL,
-    THEME_IDS.WINTER_WONDERLAND,
   ];
 
   if (themeId === THEME_IDS.MATRIX) {
@@ -40,8 +40,12 @@ export function WinCelebration({
     return <AutumnLeaves />;
   }
 
+  if (themeId === THEME_IDS.WINTER_WONDERLAND) {
+    return <WinterWonderlandCandyCanes />;
+  }
+
   if (christmasEnabled || (themeId != null && snowThemeIds.includes(themeId))) {
-    return <Snowflake />;
+    return <Snowflake instant />;
   }
 
   return <Confetti className="w-full" />;
