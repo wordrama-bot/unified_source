@@ -913,21 +913,14 @@ function App(){
     };
   }, [isGameStateHydrated, user?.id, gameMode, wordPack, (currentGame as GameState).gameInstanceId, verifyActiveWordleBoard]);
 
-  const [playWinSound] = useSound('/sounds/win.mp3', {
-  volume: 0.05,
-});
-
-const [playWinSoundChristmas] = useSound('/sounds/christmas-win.mp3', {
-  volume: 0.05,
-});
-
-const [playLoseSound] = useSound('/sounds/lost.mp3', {
-  volume: 0.05,
-});
-
-const [playLoseSoundChristmas] = useSound('/sounds/christmas-lost.mp3', {
-  volume: 0.2,
-});
+  const [playWinSound] = useSound(
+    appearanceTheme.audio?.win?.src ?? '/sounds/win.mp3',
+    { volume: appearanceTheme.audio?.win?.volume ?? 0.05 },
+  );
+  const [playLoseSound] = useSound(
+    appearanceTheme.audio?.lose?.src ?? '/sounds/lost.mp3',
+    { volume: appearanceTheme.audio?.lose?.volume ?? 0.05 },
+  );
 
 const activeSolution = isCustom
     ? gameState.custom.solution
@@ -948,6 +941,14 @@ const activeSolution = isCustom
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false)
   const [openSettingsSelect, setOpenSettingsSelect] = useState<string | null>(null)
   const [isRevealing, setIsRevealing] = useState(false);
+  const pendingResultSoundRef = useRef<{
+    outcome: 'win' | 'lose';
+    playerId: typeof activeBoardRef.current.playerId;
+    gameMode: typeof gameMode;
+    wordPack: typeof wordPack;
+    solution: string;
+    instanceId: GameState['gameInstanceId'];
+  } | null>(null);
   const revealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const finishReveal = useCallback(() => {
     if (revealTimerRef.current !== null) {
@@ -959,6 +960,7 @@ const activeSolution = isCustom
 
   // A previous board's timer must never finish a newer board's reveal.
   useEffect(() => {
+    pendingResultSoundRef.current = null;
     finishReveal();
     return () => {
       if (revealTimerRef.current !== null) {
@@ -967,6 +969,20 @@ const activeSolution = isCustom
       }
     };
   }, [gameMode, wordPack, solution, (currentGame as GameState).gameInstanceId, finishReveal]);
+  // The last tile starts after (length - 1) stagger intervals and
+  // has a 350ms CSS animation. Start counting after the row is committed.
+  useEffect(() => {
+    if (!isRevealing) return;
+    const timer = setTimeout(() => {
+      revealTimerRef.current = null;
+      setIsRevealing(false);
+    }, (solution.length - 1) * REVEAL_TIME_MS + 350 + 32);
+    revealTimerRef.current = timer;
+    return () => {
+      clearTimeout(timer);
+      if (revealTimerRef.current === timer) revealTimerRef.current = null;
+    };
+  }, [isRevealing, guesses.length, solution]);
   const [showConfetti, setShowConfetti] = useState(false);
   const [currentGuess, setCurrentGuessState] = useState('');
   const currentGuessRef = useRef('');
@@ -1530,22 +1546,6 @@ const activeSolution = isCustom
   const isInfinite = gameMode === 'INFINITE';
 
   // Helper Functions
-  function handlePlayWinSound() {
-    if (showChristmas) {
-      playWinSoundChristmas();
-    } else {
-      playWinSound();
-    }
-  }
-
-  function handlePlayLoseSound() {
-    if (showChristmas) {
-      playLoseSoundChristmas();
-    } else {
-      playLoseSound();
-    }
-  }
-
   function clearCurrentRowClass() {
     return setCurrentRowClass('');
   }
@@ -1867,13 +1867,6 @@ const activeSolution = isCustom
     }
     */
 
-    if (revealTimerRef.current !== null) clearTimeout(revealTimerRef.current);
-    setIsRevealing(true);
-    revealTimerRef.current = setTimeout(() => {
-      revealTimerRef.current = null;
-      setIsRevealing(false);
-    }, REVEAL_TIME_MS * solution.length);
-
     const winningWord = isWinningWord(solution, submittedGuess)
     if (
       unicodeLength(submittedGuess) === solution.length &&
@@ -1917,9 +1910,13 @@ const activeSolution = isCustom
         );
 
         if (gameSoundEnabled) {
-          handlePlayWinSound();
+          pendingResultSoundRef.current = {
+            outcome: 'win', playerId: user?.id, gameMode, wordPack, solution,
+            instanceId: (currentGame as GameState).gameInstanceId,
+          };
         }
 
+        setIsRevealing(true);
         updateGameState(
           {
             ...currentGame,
@@ -1964,9 +1961,13 @@ const activeSolution = isCustom
         }
 
         if (gameSoundEnabled) {
-          handlePlayLoseSound();
+          pendingResultSoundRef.current = {
+            outcome: 'lose', playerId: user?.id, gameMode, wordPack, solution,
+            instanceId: (currentGame as GameState).gameInstanceId,
+          };
         }
 
+        setIsRevealing(true);
         updateGameState(
           {
             ...currentGame,
@@ -1990,6 +1991,7 @@ const activeSolution = isCustom
         return;
       }
 
+      setIsRevealing(true);
       updateGameState(
         {
           ...currentGame,
@@ -2466,6 +2468,26 @@ const activeSolution = isCustom
     isCustom,
     gameUiState.speedRunModeEnabled,
   ]);
+
+  // Only locally submitted results may play audio. Wait for the same
+  // reveal gate used by WinCelebration, then consume the event once.
+  useEffect(() => {
+    const pending = pendingResultSoundRef.current;
+    if (!pending) return;
+    if (pending.playerId !== user?.id || pending.gameMode !== gameMode ||
+        pending.wordPack !== wordPack || pending.solution !== solution ||
+        pending.instanceId !== (currentGame as GameState).gameInstanceId) {
+      pendingResultSoundRef.current = null;
+      return;
+    }
+    if (isRevealing || !(pending.outcome === 'win' ? isGameWon : isGameLost)) return;
+    pendingResultSoundRef.current = null;
+    if (!gameSoundEnabled) return;
+    if (pending.outcome === 'win') playWinSound();
+    else playLoseSound();
+  }, [isRevealing, isGameWon, isGameLost, gameSoundEnabled, playWinSound,
+    playLoseSound, user?.id, gameMode, wordPack, solution,
+    (currentGame as GameState).gameInstanceId]);
 
   const shouldDeferRefresh =
     !isGameWon &&

@@ -19,6 +19,11 @@ export type AppearanceTheme = {
     logoSrc?: string;
   };
 
+  audio?: {
+    win?: { src: string; volume?: number };
+    lose?: { src: string; volume?: number };
+  };
+
   app: {
     background: string;
     panel: string;
@@ -1504,6 +1509,11 @@ export const appearanceThemes: AppearanceTheme[] = [
       logoSrc: '/images/theme-logos/evergreen-noel.png',
     },
 
+    audio: {
+      win: { src: '/sounds/christmas-win.mp3', volume: 0.05 },
+      lose: { src: '/sounds/christmas-lost.mp3', volume: 0.2 },
+    },
+
     app: {
       background: 'bg-[#091C1A]',
       panel:
@@ -1584,6 +1594,11 @@ export const appearanceThemes: AppearanceTheme[] = [
 
     branding: {
       logoSrc: '/images/theme-logos/winter-wonderland.png',
+    },
+
+    audio: {
+      win: { src: '/sounds/christmas-win.mp3', volume: 0.05 },
+      lose: { src: '/sounds/christmas-lost.mp3', volume: 0.2 },
     },
 
     app: {
@@ -1668,6 +1683,17 @@ export const appearanceThemes: AppearanceTheme[] = [
       logoSrc: '/images/theme-logos/festival-of-lights.png',
     },
 
+    audio: {
+      win: {
+        src: '/sounds/festival-of-lights-win.mp3',
+        volume: 0.05,
+      },
+      lose: {
+        src: '/sounds/festival-of-lights-lost.mp3',
+        volume: 0.05,
+      },
+    },
+
     app: {
       background: 'bg-[#090F29]',
       panel:
@@ -1748,6 +1774,17 @@ export const appearanceThemes: AppearanceTheme[] = [
 
     branding: {
       logoSrc: '/images/theme-logos/umoja.png',
+    },
+
+    audio: {
+      win: {
+        src: '/sounds/umoja-win.mp3',
+        volume: 0.05,
+      },
+      lose: {
+        src: '/sounds/umoja-lost.mp3',
+        volume: 0.05,
+      },
     },
 
     app: {
