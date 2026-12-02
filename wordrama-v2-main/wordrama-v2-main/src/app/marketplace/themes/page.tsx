@@ -79,6 +79,8 @@
     'c58ed56e-3891-44c6-b195-b9d1c8bbe980': 10, // Synthwave
     '147ed2fa-7a53-45f1-8721-60e2705dcda2': 11, // Empire
     '0f291c62-c811-436d-96cc-cf92a8f240e5': 12, // Matrix
+    '6cf35211-6a7c-4df0-91e8-90d875f40701': 13, // Valentine's Day
+    '6cf35211-6a7c-4df0-91e8-90d875f40702': 14, // St. Patrick's Day
 
     // Fall/Winter Holiday Collection
     'd9730def-c114-405d-9395-9dd1345de763': 0,

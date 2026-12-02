@@ -8,6 +8,7 @@ import { MatrixCodeRain } from './MatrixCodeRain';
 import { LightsaberRain } from './LightsaberRain';
 import { AutumnLeaves } from './AutumnLeaves';
 import { WinterWonderlandCandyCanes } from './WinterWonderlandCandyCanes';
+import { HolidayParticleRain } from './HolidayParticleRain';
 
 type WinCelebrationProps = {
   enabled: boolean;
@@ -28,6 +29,14 @@ export function WinCelebration({
     THEME_IDS.ICE,
     THEME_IDS.EVERGREEN_NOEL,
   ];
+
+  if (themeId === THEME_IDS.VALENTINES_DAY) {
+    return <HolidayParticleRain kind="rose" />;
+  }
+
+  if (themeId === THEME_IDS.ST_PATRICKS_DAY) {
+    return <HolidayParticleRain kind="shamrock" />;
+  }
 
   if (themeId === THEME_IDS.PIRATE) {
     return <PirateGoldCoins />;

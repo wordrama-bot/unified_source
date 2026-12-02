@@ -42,6 +42,8 @@ export const STRIPE_ITEM_PRICE_ENV_VARS: Record<string, string> = {
   'c58ed56e-3891-44c6-b195-b9d1c8bbe980': 'STRIPE_PRICE_THEME_SYNTHWAVE',
   '147ed2fa-7a53-45f1-8721-60e2705dcda2': 'STRIPE_PRICE_THEME_EMPIRE',
   '0f291c62-c811-436d-96cc-cf92a8f240e5': 'STRIPE_PRICE_THEME_MATRIX',
+  '6cf35211-6a7c-4df0-91e8-90d875f40701': 'STRIPE_PRICE_THEME_VALENTINES_DAY',
+  '6cf35211-6a7c-4df0-91e8-90d875f40702': 'STRIPE_PRICE_THEME_ST_PATRICKS_DAY',
 
   // 2026 Fall/Winter Holiday Themes
   // Individual themes: $0.99 | Complete bundle: $3.99

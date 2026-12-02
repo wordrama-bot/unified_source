@@ -102,6 +102,8 @@ export const THEME_IDS = {
   WINTER_WONDERLAND: 'theme.winter-wonderland',
   FESTIVAL_OF_LIGHTS: 'theme.festival-of-lights',
   UMOJA: 'theme.umoja',
+  VALENTINES_DAY: 'theme.valentines-day',
+  ST_PATRICKS_DAY: 'theme.st-patricks-day',
 } as const;
 
 export type ThemeId =
@@ -1817,6 +1819,80 @@ export const appearanceThemes: AppearanceTheme[] = [
       glow: 'shadow-[0_0_22px_rgba(209,166,77,0.25)]',
       borderGlow: 'shadow-[0_0_12px_rgba(209,166,77,0.22)]',
     },
+  },
+  {
+    meta: {
+      id: THEME_IDS.VALENTINES_DAY,
+      name: "Valentine's Day",
+      availability: 'premium',
+      entitlementKey: 'THEME:VALENTINES_DAY',
+    },
+    branding: { logoSrc: '/images/theme-logos/valentines-day.png' },
+    app: {
+      background: 'bg-[#360d25]',
+      panel: 'bg-[#591c37] text-[#fff0f5] border border-[#f4a6bf]',
+      text: 'text-[#fff0f5]',
+      gameSurface: 'bg-[#591c37] text-[#fff0f5] border-2 border-[#f4a6bf] shadow-2xl shadow-black/50',
+      actionButton: 'bg-[#a83b60] hover:brightness-110 active:brightness-90 text-[#fff0f5] border border-[#f4a6bf]',
+    },
+    surface: { page: '', card: '', elevated: '' },
+    button: { primary: '', secondary: '', disabled: '' },
+    board: {
+      emptyCell: 'bg-[#360d25] border-[#f4a6bf] text-[#fff0f5]',
+      filledCell: 'bg-[#8c284b] border-[#f4a6bf] text-[#fff0f5]',
+      absentCell: 'bg-[#472437] border-[#591c37] text-[#fff0f5]/70',
+    },
+    keyboard: {
+      key: 'bg-[#8c284b] hover:brightness-110 active:brightness-90 border border-[#f4a6bf]',
+      keyText: 'text-[#fff0f5]',
+      absentKey: 'bg-[#472437] border border-[#591c37] !text-[#fff0f5]/70',
+    },
+    modal: {
+      container: 'bg-[#591c37] border border-[#f4a6bf] text-[#fff0f5] shadow-2xl shadow-black/70',
+      title: 'text-[#fff0f5]',
+      icon: 'stroke-[#f4a6bf]',
+    },
+    feedback: { success: 'text-green-300', warning: 'text-amber-300', error: 'text-red-300', info: 'text-sky-300' },
+    overlay: { backdrop: 'bg-black/75' },
+    border: { default: 'border-[#8c284b]', strong: 'border-[#f4a6bf]' },
+    effects: { glow: 'shadow-lg shadow-black/40', borderGlow: 'ring-1 ring-[#f4a6bf]/70' },
+  },
+  {
+    meta: {
+      id: THEME_IDS.ST_PATRICKS_DAY,
+      name: "St. Patrick's Day",
+      availability: 'premium',
+      entitlementKey: 'THEME:ST_PATRICKS_DAY',
+    },
+    branding: { logoSrc: '/images/theme-logos/st-patricks-day.png' },
+    app: {
+      background: 'bg-[#09291d]',
+      panel: 'bg-[#134530] text-[#fff5d5] border border-[#e8c56b]',
+      text: 'text-[#fff5d5]',
+      gameSurface: 'bg-[#134530] text-[#fff5d5] border-2 border-[#e8c56b] shadow-2xl shadow-black/50',
+      actionButton: 'bg-[#287c4c] hover:brightness-110 active:brightness-90 text-[#fff5d5] border border-[#e8c56b]',
+    },
+    surface: { page: '', card: '', elevated: '' },
+    button: { primary: '', secondary: '', disabled: '' },
+    board: {
+      emptyCell: 'bg-[#09291d] border-[#e8c56b] text-[#fff5d5]',
+      filledCell: 'bg-[#216243] border-[#e8c56b] text-[#fff5d5]',
+      absentCell: 'bg-[#20392e] border-[#134530] text-[#fff5d5]/70',
+    },
+    keyboard: {
+      key: 'bg-[#216243] hover:brightness-110 active:brightness-90 border border-[#e8c56b]',
+      keyText: 'text-[#fff5d5]',
+      absentKey: 'bg-[#20392e] border border-[#134530] !text-[#fff5d5]/70',
+    },
+    modal: {
+      container: 'bg-[#134530] border border-[#e8c56b] text-[#fff5d5] shadow-2xl shadow-black/70',
+      title: 'text-[#fff5d5]',
+      icon: 'stroke-[#e8c56b]',
+    },
+    feedback: { success: 'text-green-300', warning: 'text-amber-300', error: 'text-red-300', info: 'text-sky-300' },
+    overlay: { backdrop: 'bg-black/75' },
+    border: { default: 'border-[#216243]', strong: 'border-[#e8c56b]' },
+    effects: { glow: 'shadow-lg shadow-black/40', borderGlow: 'ring-1 ring-[#e8c56b]/70' },
   },
 ];
 
