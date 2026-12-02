@@ -2,10 +2,12 @@
 
 import type { CSSProperties } from 'react';
 
-// Stable, deterministic values avoid hydration mismatches and re-render jitter.
-const LEAVES = Array.from({ length: 26 }, (_, index) => {
-  const duration = 6.8 + ((index * 7) % 25) / 10;
-  const progress = 0.12 + ((index * 37) % 76) / 100;
+const LEAVES = Array.from({ length: 72 }, (_, index) => {
+  // Multiple overlapping animation cycles create continuous rainfall.
+  const duration = 4.5 + ((index * 7) % 25) / 10;
+
+  // Spread leaves across the entire animation timeline immediately.
+  const progress = ((index * 37) % 101) / 101;
 
   return {
     id: index,
@@ -81,7 +83,9 @@ export function AutumnLeaves() {
           100% { transform: translate3d(var(--leaf-drift), calc(100dvh + 90px), 0) rotate(var(--leaf-spin)) scale(var(--leaf-size)); }
         }
         @media (max-width: 640px) {
-          .autumn-leaf-particle:nth-of-type(n + 11) { display: none; }
+          .autumn-leaf-particle:nth-of-type(n + 37) {
+            display: none;
+          }
         }
         @media (prefers-reduced-motion: reduce) {
           .autumn-leaf-particle { animation: none; display: none; }
