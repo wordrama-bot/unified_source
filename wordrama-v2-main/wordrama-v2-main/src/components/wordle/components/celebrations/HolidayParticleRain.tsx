@@ -51,7 +51,7 @@ export function HolidayParticleRain({ kind }: { kind: Kind }) {
       cancelAnimationFrame(frame);
       last = 0;
       particles.length = 0;
-      const count = reduced.matches ? 6 : width < 640 ? 75 : 150;
+      const count = reduced.matches ? 6 : width < 640 ? 50 : 100;
       for (let i = 0; i < count; i++) particles.push({
         x: random(0, width), y: random(0, height), size: random(23, 48),
         speed: random(1.2, 3.2), wind: random(-0.9, 1.2),

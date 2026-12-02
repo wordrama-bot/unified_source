@@ -1512,8 +1512,8 @@ export const appearanceThemes: AppearanceTheme[] = [
     },
 
     audio: {
-      win: { src: '/sounds/christmas-win.mp3', volume: 0.05 },
-      lose: { src: '/sounds/christmas-lost.mp3', volume: 0.2 },
+      win: { src: '/sounds/christmas-win.mp3', volume: 0.20 },
+      lose: { src: '/sounds/christmas-lost.mp3', volume: 0.20 },
     },
 
     app: {
@@ -1599,8 +1599,8 @@ export const appearanceThemes: AppearanceTheme[] = [
     },
 
     audio: {
-      win: { src: '/sounds/christmas-win.mp3', volume: 0.05 },
-      lose: { src: '/sounds/christmas-lost.mp3', volume: 0.2 },
+      win: { src: '/sounds/christmas-win.mp3', volume: 0.20 },
+      lose: { src: '/sounds/christmas-lost.mp3', volume: 0.20 },
     },
 
     app: {
@@ -1688,11 +1688,11 @@ export const appearanceThemes: AppearanceTheme[] = [
     audio: {
       win: {
         src: '/sounds/festival-of-lights-win.mp3',
-        volume: 0.05,
+        volume: 0.20,
       },
       lose: {
         src: '/sounds/festival-of-lights-lost.mp3',
-        volume: 0.05,
+        volume: 0.20,
       },
     },
 
@@ -1781,11 +1781,11 @@ export const appearanceThemes: AppearanceTheme[] = [
     audio: {
       win: {
         src: '/sounds/umoja-win.mp3',
-        volume: 0.05,
+        volume: 0.20,
       },
       lose: {
         src: '/sounds/umoja-lost.mp3',
-        volume: 0.05,
+        volume: 0.20,
       },
     },
 
@@ -1865,6 +1865,16 @@ export const appearanceThemes: AppearanceTheme[] = [
       entitlementKey: 'THEME:VALENTINES_DAY',
     },
     branding: { logoSrc: '/images/theme-logos/valentines-day.png' },
+    audio: {
+      win: {
+        src: '/sounds/valentines-day-win.mp3',
+        volume: 0.20,
+      },
+      lose: {
+        src: '/sounds/valentines-day-lost.mp3',
+        volume: 0.20,
+      },
+    },
     app: {
       background: 'bg-[#360d25]',
       panel: 'bg-[#591c37] text-[#fff0f5] border border-[#f4a6bf]',
@@ -1882,7 +1892,7 @@ export const appearanceThemes: AppearanceTheme[] = [
     keyboard: {
       key: 'bg-[#8c284b] hover:brightness-110 active:brightness-90 border border-[#f4a6bf]',
       keyText: 'text-[#fff0f5]',
-      absentKey: 'bg-[#472437] border border-[#591c37] !text-[#fff0f5]/70',
+      absentKey: 'bg-[#360d25] border-[#f4a6bf] text-[#fff0f5]',
     },
     modal: {
       container: 'bg-[#591c37] border border-[#f4a6bf] text-[#fff0f5] shadow-2xl shadow-black/70',
@@ -1902,6 +1912,16 @@ export const appearanceThemes: AppearanceTheme[] = [
       entitlementKey: 'THEME:ST_PATRICKS_DAY',
     },
     branding: { logoSrc: '/images/theme-logos/st-patricks-day.png' },
+    audio: {
+      win: {
+        src: '/sounds/st-patricks-day-win.mp3',
+        volume: 0.20,
+      },
+      lose: {
+        src: '/sounds/st-patricks-day-lost.mp3',
+        volume: 0.20,
+      },
+    },
     app: {
       background: 'bg-[#09291d]',
       panel: 'bg-[#134530] text-[#fff5d5] border border-[#e8c56b]',
@@ -1919,7 +1939,7 @@ export const appearanceThemes: AppearanceTheme[] = [
     keyboard: {
       key: 'bg-[#216243] hover:brightness-110 active:brightness-90 border border-[#e8c56b]',
       keyText: 'text-[#fff5d5]',
-      absentKey: 'bg-[#20392e] border border-[#134530] !text-[#fff5d5]/70',
+      absentKey: 'bg-[#09291d] border-[#e8c56b] text-[#fff5d5]',
     },
     modal: {
       container: 'bg-[#134530] border border-[#e8c56b] text-[#fff5d5] shadow-2xl shadow-black/70',
