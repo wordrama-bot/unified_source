@@ -3499,7 +3499,7 @@ const activeSolution = isCustom
                       </div>
                       <DrawerTitle
                         className={[
-                          'text-center text-4xl pr-10',
+                          'text-center text-4xl',
                           appearanceTheme.modal.title,
                         ].join(' ')}
                       >
