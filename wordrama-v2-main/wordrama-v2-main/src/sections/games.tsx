@@ -1,7 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { SpellBee, Wordle, More } from '@/components/assets';
-import { useAuth } from '@/providers/auth-provider';
+import { Wordle } from '@/components/assets';
 
 export default function Games({
   games = []
@@ -14,63 +13,29 @@ export default function Games({
     text: string
   }[]
 }) {
-  const { role } = useAuth();
   if (games.length === 0) {
-    if (role === 'STREAMER' || role === 'PRO' || role === 'CASUAL') {
-      games = [{
-        title: 'Wordrama',
-        link: '/games/wordrama',
-        Icon: Wordle,
-        text: '4-23 letter Daily, Infinite & Custom modes.',
-      },{
-        title: 'Spell Bee',
-        link: '/games/spellbee/daily',
-        Icon: SpellBee,
-        text: 'Daily & Infinite modes.',
-      },{
-        title: 'Word Search',
-        link: '/games/word-search',
-        Icon: SpellBee,
-        text: 'Word Search game with 3 difficulty levels.',
-      },{
-        title: 'Cross Word',
-        link: '/games/cross-word',
-        Icon: SpellBee,
-        text: 'Cross Word game with 3 difficulty levels.',
-      },{
-        title: 'Guess the word',
-        link: '/games/guess-the-word',
-        Icon: SpellBee,
-        text: 'Guess the word from the clues given.',
-      }];
-    } else {
-      games = [{
+    games = [
+      {
         title: 'Wordrama',
         link: '/games/wordrama',
         image: '/images/games/wordrama.png',
         Icon: Wordle,
-        text: '5-11 letter Daily and Infinite Wordle modes to play solo. Word packs with 3, 4, and 12-23 letters are also available and unlockable in the Marketplace.',
+        text: '5-11 letter Daily and Infinite Wordle modes. Additional word packs are available in the Marketplace.',
       },
       {
         title: 'Wordrama Custom',
         link: '/games/wordrama/custom',
         image: '/images/games/wordrama-custom.png',
         Icon: Wordle,
-        text: 'Create a custom Wordle game to play with friends. You can create a word and generate a code to share with them so they can try to solve it.',
-      }
-      /*,{
-        title: 'Spell Bee',
-        link: '/games/spellbee/daily',
-        Icon: SpellBee,
-        text: 'Daily & Infinite modes.',
-      },{
-        title: 'Subscribe to access more games',
-        link: '/',
-        Icon: More,
-        text: 'Casual & Pro/Streamer can access all games.',
-        } */
-      ];
-    }
+        text: 'Create a custom Wordle game and share its code with friends.',
+      },
+      {
+        title: 'Wordrama Duel',
+        link: '/games/duel',
+        Icon: Wordle,
+        text: 'Host a two-player Wordrama showdown. $19.99 lifetime unlock or included with CREATOR.',
+      },
+    ];
   }
   return (
     <section className="border-t-border dark:border-t-darkBorder dark:bg-darkBg border-t-2 bg-bg py-20 font-base lg:py-[50px]">

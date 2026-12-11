@@ -2,7 +2,8 @@ export type MarketplaceItemType =
   | 'WORD_PACK'
   | 'THEME'
   | 'AVATAR'
-  | 'BUNDLE';
+  | 'BUNDLE'
+  | 'GAME';
 
 export type EntitlementType =
   | 'WORD_PACK'
