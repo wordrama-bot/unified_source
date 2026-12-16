@@ -22,7 +22,7 @@ export default function Layout({
   const appearanceTheme = getAppearanceTheme(gameUiState?.appearanceThemeId);
 
   const gameChromeClassName =
-    pathname === "/games/wordrama" && appearanceTheme.meta.id !== "theme.default"
+    (pathname === "/games/wordrama" || pathname === "/games/duel") && appearanceTheme.meta.id !== "theme.default"
       ? [
           ...appearanceTheme.app.panel.split(/\s+/).filter(
             (className) => !/(^|:)!?text-/.test(className)

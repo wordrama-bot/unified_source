@@ -1,0 +1,51 @@
+/* A board must keep exactly the same size before and after its first keypress.
+   Size from the stable viewport, not the flex stage's content-dependent height.
+   The flex stage still reserves the available space above the keyboard. */
+.duel-board-stage {
+  min-width: 0;
+  min-height: 0;
+}
+.duel-board-stage > div {
+  --duel-tile: max(12px, min(76px, calc((100dvh - 500px) / 6), calc((100vw - 90px) / 11.1)));
+}
+/* Smaller captures need tighter tile and column spacing. */
+@media (max-width: 640px) {
+  .duel-board-stage > div {
+    --duel-tile: max(10px, min(64px, calc((100dvh - 470px) / 6), calc((100vw - 28px) / 11.1)));
+  }
+}
+
+/* Reserve identical geometry for empty, drafting, and completed tiles.
+   Intrinsic content width must never be allowed to resize a player's panel. */
+.duel-board-stage > div {
+  --duel-gap: 4px;
+}
+.duel-board-panel {
+  box-sizing: border-box;
+  width: calc(5 * var(--duel-tile) + 4 * var(--duel-gap) + 12px);
+  min-width: 0;
+  flex: none;
+}
+.duel-board-rows {
+  gap: var(--duel-gap);
+}
+.duel-board-row {
+  display: grid;
+  grid-template-columns: repeat(5, var(--duel-tile));
+  gap: var(--duel-gap);
+  width: max-content;
+}
+.duel-board-tile {
+  box-sizing: border-box;
+  width: var(--duel-tile);
+  height: var(--duel-tile);
+  overflow: hidden;
+}
+.duel-board-tile > .letter-container {
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+}
+@media (max-width: 640px) {
+  .duel-board-stage > div { --duel-gap: 2px; }
+}
