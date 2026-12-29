@@ -42,6 +42,7 @@ export const plans = {
       "Everything in Plus",
       "The ability to create and manage your own team",
       "Your PLUS badge is upgraded to CREATOR on the leaderboard",
+      "Host Wordrama Duel: two-player battles with a dedicated livestream Broadcast View ($19.99 standalone value)",
       "Access to future Creator-specific features as released",
     ],
   },

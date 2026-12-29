@@ -68,18 +68,19 @@ async function getPurchasedItems(playerId: string) {
     const entitlements = await getPlayerEntitlements(playerId);
     const now = Date.now();
 
-    // Map theme and word-pack entitlements to marketplace product IDs.
+    // Map catalog entitlements, including game mode unlocks to marketplace product IDs.
     const catalogIdsByEntitlementKey = new Map(
       CATALOG
         .filter(
           (item) =>
             item.entitlementKey.startsWith('THEME:') ||
-            item.entitlementKey.startsWith('WORD_PACK:')
+            item.entitlementKey.startsWith('WORD_PACK:') ||
+            item.entitlementKey === 'GAME:WORDRAMA_DUEL'
         )
         .map((item) => [item.entitlementKey, item.catalogItemId])
     );
 
-    // Recognize active, permanent ADMIN-granted theme ownership.
+    // Recognize active, permanent ADMIN-granted catalog ownership.
     entitlements
       .filter((entitlement: any) => {
         if (
@@ -87,7 +88,8 @@ async function getPurchasedItems(playerId: string) {
           entitlement.source_type !== 'ADMIN' ||
           !(
             entitlement.entitlement_key?.startsWith('THEME:') ||
-            entitlement.entitlement_key?.startsWith('WORD_PACK:')
+            entitlement.entitlement_key?.startsWith('WORD_PACK:') ||
+            entitlement.entitlement_key === 'GAME:WORDRAMA_DUEL'
           ) ||
           entitlement.revoked_at
         ) {
