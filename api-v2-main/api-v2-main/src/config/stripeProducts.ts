@@ -11,6 +11,8 @@ export const STRIPE_PRODUCTS = {
 } as const;
 
 export const STRIPE_ITEM_PRICE_ENV_VARS: Record<string, string> = {
+  // Lifetime Wordrama Duel unlock; Stripe checkout remains staged in catalog.ts.
+  'd36d1bb0-facd-4d57-a5e1-8bde2e19d68f': 'STRIPE_PRICE_WORDRAMA_DUEL',
   'f8436a71-8395-4cb1-9235-5a0d06d32f01': 'STRIPE_PRICE_WORD_PACK_3_LETTER',
   'f8436a71-8395-4cb1-9235-5a0d06d32f02': 'STRIPE_PRICE_WORD_PACK_3_LETTER_CRAZY',
   'f8436a71-8395-4cb1-9235-5a0d06d32f03': 'STRIPE_PRICE_WORD_PACK_5_LETTER_UNHINGED',

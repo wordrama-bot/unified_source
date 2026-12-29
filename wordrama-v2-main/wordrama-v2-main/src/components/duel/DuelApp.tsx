@@ -1,0 +1,521 @@
+"use client";
+
+import { useEffect, useMemo, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
+import { Settings as SettingsIcon } from 'lucide-react';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useDispatch } from 'react-redux';
+import { setWordleGameUiState } from '@/redux/ui/actions';
+import Link from 'next/link';
+import Image from 'next/image';
+import { Keyboard } from '@/components/wordle/components/keyboard/Keyboard';
+import useSound from 'use-sound';
+import { useAuth } from '@/providers/auth-provider';
+import { getWordleGameUiState } from '@/redux/ui/helpers';
+import { useGetCurrentSubscriptionQuery, useGetMyEntitlementsQuery, useGetWordleWordPackQuery, useUpdateSettingsMutation } from '@/redux/api/wordrama';
+import { appearanceThemes, getAppearanceTheme } from '@/config/themes';
+import '@/components/wordle/index.css';
+import './duelLayout.css';
+import { WinCelebration } from '@/components/wordle/components/celebrations/WinCelebration';
+import { REVEAL_TIME_MS } from '@/components/wordle/constants/settings';
+import { createDuelMatch, getDuelFeedback, submitDuelGuess, updateDuelDraft, type DuelMatch, type DuelSide, MAX_DUEL_GUESSES } from './duelEngine';
+
+const DUEL_ENTITLEMENT = 'GAME:WORDRAMA_DUEL';
+const PACK = 'FIVE_LETTER';
+
+function pickAnswers(words: string[], previous?: [string, string]): [string, string] | null {
+  // Independent secrets: guessing on one board never reveals the other's answer.
+  const options = [...new Set(words.filter(w => /^[a-z]{5}$/i.test(w)).map(w => w.toUpperCase()))];
+  const fresh = options.filter(w => !previous?.includes(w));
+  const pool = fresh.length >= 2 ? fresh : options;
+  if (pool.length < 2) return null;
+  const first = Math.floor(Math.random() * pool.length);
+  const answer1 = pool[first];
+  const remaining = pool.filter(w => w !== answer1);
+  const answer2 = remaining[Math.floor(Math.random() * remaining.length)];
+  return [answer1, answer2];
+}
+
+function validCreator(subscription: any) {
+  return subscription?.subscriptionKey === 'CREATOR' &&
+    ['ACTIVE', 'TRIALING'].includes(subscription?.status) &&
+    (!subscription.currentPeriodEnd || new Date(subscription.currentPeriodEnd).getTime() > Date.now());
+}
+
+function DuelBoard({ match, side, selected, select, theme, revealing }: {
+  match: DuelMatch;
+  side: DuelSide;
+  selected: boolean;
+  select: () => void;
+  theme: ReturnType<typeof getAppearanceTheme>;
+  revealing: { side: DuelSide; row: number } | null;
+}) {
+  const player = match.players[side];
+  const rows = Array.from({ length: MAX_DUEL_GUESSES }, (_, i) => {
+    if (i < player.guesses.length) return { word: player.guesses[i], completed: true };
+    if (i === player.guesses.length && player.status === 'playing' && !match.finished) return { word: player.draft, completed: false };
+    return { word: '', completed: false };
+  });
+  return (
+    <button type="button" onClick={(event) => { select(); event.currentTarget.blur(); }} aria-label={`${player.name} board${selected ? ', selected' : ''}${player.status === 'won' ? ', solved' : player.status === 'lost' ? ', out' : ''}`} aria-pressed={selected} className={`duel-board-panel min-w-0 max-w-full rounded-lg border-2 p-1 text-left transition-colors ${selected ? 'border-yellow-400 ring-2 ring-yellow-400/40' : 'border-transparent'} ${theme.app.panel}`}>
+      <div className="mb-1 px-1 text-center">
+        <div className="truncate font-bold text-base sm:text-xl">{player.name}</div>
+      </div>
+      <div className="duel-board-rows flex flex-col items-center">
+        {rows.map((row, i) => {
+          const feedback = row.completed ? getDuelFeedback(match.answers[side], row.word) : [];
+          return <div key={i} className="duel-board-row">
+            {Array.from({ length: match.answers[side].length }, (_, col) => {
+              const status = feedback[col];
+              const value = row.word[col] || '';
+              const tile = status === 'correct' ? 'bg-green-600 border-green-600 text-white' :
+                status === 'present' ? 'bg-yellow-500 border-yellow-500 text-white' :
+                status === 'absent' ? (theme.board.absentCell || 'bg-slate-600 border-slate-600 text-white') :
+                value ? theme.board.filledCell : theme.board.emptyCell;
+              // Reuse the production Wordrama tile flip animation and its
+              // left-to-right reveal timing. Only the newly submitted row flips.
+              const isFlipping = row.completed && revealing?.side === side && revealing.row === i;
+              const revealClass = isFlipping ? `cell-reveal ${status ?? ''}` : '';
+              const delay = isFlipping ? `${col * REVEAL_TIME_MS}ms` : undefined;
+              return <div key={col} style={{ animationDelay: delay }} className={`duel-board-tile flex min-w-0 shrink-0 items-center justify-center border-2 rounded text-xl sm:text-[clamp(20px,3.3vh,36px)] font-extrabold leading-none tracking-wide ${tile} ${revealClass}`}>
+                <div className="letter-container" style={{ animationDelay: delay }}>{value}</div>
+              </div>;
+            })}
+          </div>;
+        })}
+      </div>
+    </button>
+  );
+}
+
+export default function DuelApp() {
+  const { user, loading: authLoading } = useAuth();
+  const dispatch = useDispatch();
+  const [updateSettings] = useUpdateSettingsMutation();
+  const ui = getWordleGameUiState();
+  const theme = getAppearanceTheme(ui?.appearanceThemeId);
+  const settingsColors = `${theme.modal.container} ${theme.border.default}`;
+  // Theme button.primary is unset for many themes. Wordrama's actual
+  // per-theme action button styling lives in app.actionButton.
+  const themeButtonClass = `${theme.app.actionButton || theme.button.primary} font-bold`;
+  // Radix Select is portaled outside the themed dialog. The stock component
+  // has fixed slate/white colors; explicit colors keep its popup in sync with
+  // the active theme even after the portal is moved above the dialog.
+  const themeClassColor = (classes: string, prefix: 'bg' | 'text' | 'border') =>
+    classes.match(new RegExp(`(?:^|\\s)${prefix}-\\[(#[0-9a-fA-F]{3,8})\\]`))?.[1];
+  const settingsSelectStyle = {
+    backgroundColor: themeClassColor(theme.modal.container, 'bg') || themeClassColor(theme.app.panel, 'bg') || undefined,
+    color: themeClassColor(theme.modal.container, 'text') || themeClassColor(theme.app.panel, 'text') || undefined,
+    borderColor: themeClassColor(theme.border.default, 'border') || undefined,
+  };
+  const themeSwitchClass = 'data-[state=checked]:bg-yellow-400 data-[state=unchecked]:bg-slate-500';
+  const themeLogo = theme.branding?.logoSrc || '/images/wordrama-logo.png';
+  const { data: billing, isLoading: billingLoading, isError: billingError } = useGetCurrentSubscriptionQuery(undefined, { skip: !user, refetchOnMountOrArgChange: true });
+  const { data: entitlements, isLoading: entitlementsLoading, isError: entitlementsError } = useGetMyEntitlementsQuery(undefined, { skip: !user, refetchOnMountOrArgChange: true });
+  const creator = !!user && validCreator(billing?.data?.subscription);
+  const duelGrant = (entitlements?.data ?? []).some((item: any) =>
+    item.entitlement_key === DUEL_ENTITLEMENT &&
+    item.status === 'ACTIVE' &&
+    !item.revoked_at &&
+    (!item.starts_at || new Date(item.starts_at).getTime() <= Date.now()) &&
+    (!item.expires_at || new Date(item.expires_at).getTime() > Date.now())
+  );
+  // The subscription fallback keeps existing CREATOR members eligible before
+  // their new entitlement is backfilled by the subscription synchronization job.
+  const hasAccess = creator || (!!user && duelGrant);
+  const { currentData: wordPack, isLoading: packLoading, isError: packError } = useGetWordleWordPackQuery(PACK, { skip: !hasAccess });
+  const wordList = useMemo<string[]>(() => wordPack?.data?.wordList ?? [], [wordPack]);
+  const allowed = useMemo(() => new Set<string>([...wordList, ...(wordPack?.data?.validGuesses ?? [])].map((w: string) => w.toLowerCase())), [wordList, wordPack]);
+  const [match, setMatch] = useState<DuelMatch | null>(null);
+  const [names, setNames] = useState<[string, string]>(['Player 1', 'Player 2']);
+  const [nextNames, setNextNames] = useState<[string, string]>(['Player 1', 'Player 2']);
+  const [rosterOpen, setRosterOpen] = useState(false);
+  const [message, setMessage] = useState('');
+  const [broadcast, setBroadcast] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsMessage, setSettingsMessage] = useState('');
+  const [soundWin] = useSound(theme.audio?.win?.src ?? '/sounds/win.mp3', { volume: theme.audio?.win?.volume ?? 0.05 });
+  const [soundLose] = useSound(theme.audio?.lose?.src ?? '/sounds/lost.mp3', { volume: theme.audio?.lose?.volume ?? 0.05 });
+  const [celebrate, setCelebrate] = useState(false);
+  const [revealing, setRevealing] = useState<{ side: DuelSide; row: number } | null>(null);
+
+  // Allow the final tile to complete its 350ms flip, then remove only the
+  // transient animation classes. Theme changes must not replay old guesses.
+  useEffect(() => {
+    if (!revealing) return;
+    const timer = window.setTimeout(() => setRevealing(null), 5 * REVEAL_TIME_MS + 400);
+    return () => window.clearTimeout(timer);
+  }, [revealing]);
+  const [confettiEnabled, setConfettiEnabled] = useState(true);
+
+  // Duel-only presentation preference; the regular Wordrama celebration setting is unchanged.
+  useEffect(() => {
+    try {
+      setConfettiEnabled(window.localStorage.getItem('wordrama-duel-confetti-enabled') !== 'false');
+    } catch { /* Browser storage may be unavailable; default to enabled. */ }
+  }, []);
+
+  const toggleConfetti = (enabled: boolean) => {
+    setConfettiEnabled(enabled);
+    if (!enabled) setCelebrate(false);
+    try { window.localStorage.setItem('wordrama-duel-confetti-enabled', String(enabled)); }
+    catch { /* Keep the in-memory setting if browser storage is unavailable. */ }
+  };
+
+  const hasActiveEntitlement = (key: string) => (entitlements?.data ?? []).some((item: any) =>
+    item.entitlement_key === key &&
+    item.status === 'ACTIVE' &&
+    !item.revoked_at &&
+    (!item.starts_at || new Date(item.starts_at).getTime() <= Date.now()) &&
+    (!item.expires_at || new Date(item.expires_at).getTime() > Date.now())
+  );
+
+  const changeTheme = (id: string) => {
+    const selected = appearanceThemes.find(item => item.meta.id === id);
+    if (!selected) return;
+    if (selected.meta.availability !== 'free' &&
+        (!selected.meta.entitlementKey || !hasActiveEntitlement(selected.meta.entitlementKey))) {
+      setSettingsMessage(`${selected.meta.name} is locked. Unlock it in the Marketplace to use it.`);
+      return;
+    }
+    dispatch(setWordleGameUiState({ appearanceThemeId: id }));
+    setSettingsMessage('');
+    void updateSettings({ appearanceThemeId: id });
+  };
+
+  // Broadcast mode is a full-viewport presentation layer, not a streaming service.
+  useEffect(() => {
+    if (!broadcast && !settingsOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (settingsOpen) setSettingsOpen(false);
+        else setBroadcast(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [broadcast, settingsOpen]);
+
+  const begin = (previous?: DuelMatch, roster?: [string, string]) => {
+    const answers = pickAnswers(wordList, previous?.answers);
+    if (!answers) { setMessage('At least two distinct five-letter words are required. Please try again later.'); return; }
+    const selectedNames = roster || (previous ? [previous.players[0].name, previous.players[1].name] as [string, string] : names);
+    const cleanedNames: [string, string] = [selectedNames[0].trim() || 'Player 1', selectedNames[1].trim() || 'Player 2'];
+    // Scores belong to participants, not board slots. A replacement starts at 0.
+    const wins: [number, number] = previous ? [
+      cleanedNames[0] === previous.players[0].name ? previous.wins[0] : 0,
+      cleanedNames[1] === previous.players[1].name ? previous.wins[1] : 0,
+    ] : [0, 0];
+    setMatch(createDuelMatch(answers, cleanedNames, previous ? previous.round + 1 : 1, wins));
+    setNextNames(cleanedNames);
+    setNames(cleanedNames);
+    setRosterOpen(false);
+    setCelebrate(false);
+    setRevealing(null);
+    setMessage('Each competitor has a different hidden word. Select a board and enter a guess.');
+  };
+  const configureNextRound = (current: DuelMatch) => {
+    setNextNames([current.players[0].name, current.players[1].name]);
+    setRosterOpen(true);
+  };
+
+  const changeDraft = (draft: string) => {
+    if (!match) return;
+    setMatch(updateDuelDraft(match, match.activeSide, draft));
+    setMessage('');
+  };
+  const submit = () => {
+    if (!match) return;
+    const { match: next, error } = submitDuelGuess(match, match.activeSide, allowed);
+    if (error) { setMessage(error); return; }
+    setMatch(next);
+    setRevealing({ side: match.activeSide, row: match.players[match.activeSide].guesses.length });
+    if (next.finished) {
+      if (next.winner !== null) {
+        setMessage(`${next.players[next.winner].name} wins Round ${next.round}!`);
+        setCelebrate(true);
+        if (ui?.gameSoundEnabled ?? true) soundWin();
+      } else {
+        setMessage('Draw! Neither player solved their word.');
+        if (ui?.gameSoundEnabled ?? true) soundLose();
+      }
+    } else setMessage(`${next.players[match.activeSide].name}'s guess recorded. Select a board to continue.`);
+  };
+  const typeKey = (key: string) => {
+    if (!match || match.finished) return;
+    const draft = match.players[match.activeSide].draft;
+    changeDraft(key === 'BACKSPACE' ? draft.slice(0, -1) : draft + key);
+  };
+
+  // The standard Wordrama keyboard intentionally ignores Enter if a button is
+  // focused. Duel has many extra controls, so claim Enter/Space before the
+  // browser scrolls or the regular keyboard's document listener executes.
+  // All other keys continue through the native Wordrama Keyboard component.
+  useEffect(() => {
+    if (!match || match.finished || settingsOpen || rosterOpen) return;
+
+    const onDuelShortcut = (event: KeyboardEvent) => {
+      if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      const target = event.target;
+      if (target instanceof HTMLElement &&
+          (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]'))) return;
+
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.repeat) return;
+
+      if (event.key === 'Enter') {
+        submit();
+      } else if (ui?.allowBlankSpaces) {
+        typeKey(' ');
+      }
+    };
+
+    window.addEventListener('keydown', onDuelShortcut, true);
+    return () => window.removeEventListener('keydown', onDuelShortcut, true);
+  }, [match, settingsOpen, rosterOpen, ui?.allowBlankSpaces]);
+
+  if (authLoading || (user && ((billingLoading && !billing) || (entitlementsLoading && !entitlements)))) return <main className="mx-auto max-w-4xl p-8 text-center">Checking Duel access…</main>;
+  // A failed entitlement check is not proof that the player needs to buy Duel.
+  if (user && !hasAccess && (billingError || entitlementsError)) return <main className="mx-auto max-w-2xl space-y-5 p-6 text-center sm:p-12">
+    <h1 className="text-3xl font-bold">Wordrama Duel</h1>
+    <p role="alert">We couldn't verify your Duel access right now. Please try again before purchasing an unlock.</p>
+    <div className="flex flex-wrap justify-center gap-3">
+      <button type="button" className="rounded-lg bg-yellow-400 px-5 py-3 font-semibold text-black" onClick={() => window.location.reload()}>Retry access check</button>
+      <Link className="rounded-lg border px-5 py-3 font-semibold" href="/games">Back to games</Link>
+    </div>
+  </main>;
+  if (!hasAccess) return (
+    <main className="mx-auto max-w-5xl p-6 sm:p-12 text-center">
+      <div className="space-y-6">
+        <div className="space-y-3">
+          <h1 className="text-3xl font-bold sm:text-5xl">Wordrama Duel</h1>
+          <p className="mx-auto max-w-3xl text-base leading-7 sm:text-xl">
+            Host two-player Wordrama battles with independent hidden words,
+            scorekeeping, and a livestream-friendly Broadcast View.
+          </p>
+        </div>
+
+        {user && (billingError || entitlementsError) ? (
+          <div
+            className="mx-auto max-w-2xl rounded-xl border border-yellow-400/50 bg-yellow-400/10 px-4 py-3 text-sm"
+            role="alert"
+          >
+            We couldn&apos;t fully verify your access right now. Please retry shortly.
+          </div>
+        ) : null}
+
+        <div className="mx-auto grid max-w-4xl gap-4 md:grid-cols-2">
+          <div className="flex flex-col justify-between rounded-2xl border p-6 text-left shadow-sm">
+            <div className="space-y-3">
+              <div className="text-center md:text-left">
+                <h2 className="text-2xl font-bold">$19.99</h2>
+                <p className="text-sm opacity-80">
+                  One-time purchase · lifetime access
+                </p>
+              </div>
+
+              <p className="text-sm leading-6 opacity-90">
+                Buy Wordrama Duel once and keep permanent access to the mode for
+                host-controlled head-to-head matches and Broadcast View.
+              </p>
+            </div>
+
+            <div className="mt-5">
+              <Link
+                className="inline-flex w-full items-center justify-center rounded-lg bg-yellow-400 px-5 py-3 font-semibold text-black transition hover:brightness-95"
+                href="/marketplace/all-items"
+              >
+                Unlock Duel in Marketplace
+              </Link>
+            </div>
+          </div>
+
+          <div className="flex flex-col justify-between rounded-2xl border p-6 text-left shadow-sm">
+            <div className="space-y-3">
+              <div className="text-center md:text-left">
+                <h2 className="text-2xl font-bold">Included with CREATOR</h2>
+                <p className="text-sm opacity-80">
+                  Active subscription required
+                </p>
+              </div>
+
+              <p className="text-sm leading-6 opacity-90">
+                Wordrama Duel is included with an active CREATOR subscription,
+                making it a great option for streamers and presenters who want
+                ongoing access plus CREATOR benefits.
+              </p>
+            </div>
+
+            <div className="mt-5">
+              <Link
+                className="inline-flex w-full items-center justify-center rounded-lg border px-5 py-3 font-semibold transition hover:bg-white/5"
+                href="/subscribe"
+              >
+                Explore CREATOR
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap justify-center gap-3 pt-2">
+          {!user && (
+            <Link
+              className="rounded-lg border px-5 py-3 font-semibold transition hover:bg-white/5"
+              href="/login"
+            >
+              Sign in
+            </Link>
+          )}
+
+          <Link
+            className="rounded-lg border px-5 py-3 font-semibold transition hover:bg-white/5"
+            href="/games"
+          >
+            Back to games
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+
+  return <main className={`${broadcast ? 'fixed inset-0 z-[100] h-[100dvh] overflow-hidden' : 'min-h-[calc(100dvh-90px)] overflow-x-hidden'} flex flex-col ${theme.app.background} ${theme.app.text}`}>
+    {/* Broadcast is height-constrained; normal view can grow and scroll instead of clipping the board. */}
+    <div className={`mx-auto flex w-full max-w-[1500px] flex-1 flex-col gap-1 px-2 pb-2 pt-1 sm:px-4 sm:pt-2 ${broadcast ? 'min-h-0' : 'min-h-[calc(100dvh-90px)]'}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-bold sm:text-2xl">Wordrama Duel</h1>
+          {!broadcast && <p className="text-xs opacity-70">Two boards · Two independent words · Host-controlled</p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" onClick={() => setSettingsOpen(true)} className={`${themeButtonClass} h-10 w-10 shrink-0 self-center p-0`} title="Duel settings" aria-label="Duel settings and themes"><SettingsIcon className="h-5 w-5" aria-hidden="true" /></Button>
+          <Button type="button" onClick={(event) => { event.currentTarget.blur(); setBroadcast(b => !b); }} className={themeButtonClass} title="Hide Wordrama navigation for OBS and mobile livestream capture">{broadcast ? 'Exit broadcast view' : 'Broadcast view'}</Button>
+          {!broadcast && <Button asChild variant="default" className={themeButtonClass}><Link href="/games">Games</Link></Button>}
+        </div>
+      </div>
+      <div className="flex flex-col items-center justify-center gap-0.5 py-1" aria-label="Wordrama game branding">
+        <Image src={themeLogo} alt={`${theme.meta.name} Wordrama logo`} width={360} height={105} priority unoptimized className="h-auto max-h-[70px] w-auto max-w-[min(78vw,370px)] object-contain sm:max-h-[86px] sm:max-w-[420px]" />
+        <span className="text-xs font-bold uppercase tracking-[0.24em] opacity-80">DUEL</span>
+      </div>
+      {!match ? <section className={`mx-auto w-full max-w-2xl rounded-xl border p-5 space-y-4 ${theme.app.panel}`}>
+        <h2 className="text-xl font-bold">Start a Duel</h2>
+        <p className="text-sm">One host controls both boards. Different five-letter words, six guesses each, first to solve their own word wins. No scores, streaks, or coins are saved.</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {names.map((name, i) => <label key={i} className="block text-sm">Player {i + 1} name
+            <input className="mt-1 w-full rounded-lg border bg-transparent p-3" maxLength={28} value={name} onChange={e => setNames(old => old.map((v, j) => i === j ? e.target.value : v) as [string, string])} />
+          </label>)}
+        </div>
+        <Button type="button" className={themeButtonClass} disabled={packLoading || packError || !wordList.length} onClick={() => begin()}>{packLoading ? 'Loading word pack…' : 'Start Duel'}</Button>
+        {packError && <p role="alert">Unable to load the Wordrama dictionary.</p>}
+      </section> : <>
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 py-1">
+          <span className="text-sm font-semibold sm:text-base">Round {match.round}</span>
+          <div className="text-center text-lg font-extrabold leading-tight sm:text-2xl" aria-label={`Score: ${match.players[0].name} ${match.wins[0]}, ${match.players[1].name} ${match.wins[1]}`}>
+            <span>{match.players[0].name}</span> <span className="whitespace-nowrap">{match.wins[0]} – {match.wins[1]}</span> <span>{match.players[1].name}</span>
+          </div>
+          <Button type="button" className={`justify-self-end ${themeButtonClass}`} onClick={() => configureNextRound(match)}>New round</Button>
+        </div>
+        {/* Only broadcast centers boards in the remaining viewport height.
+            Normal mode keeps boards in document flow so zoom can scroll cleanly. */}
+        <div className={`duel-board-stage relative mx-auto w-full max-w-[840px] ${broadcast ? 'min-h-0 flex-1' : 'shrink-0'}`}>
+          <div className={`${broadcast ? 'absolute inset-0 items-center' : 'relative items-start'} grid grid-cols-2 justify-items-center gap-1 sm:gap-3`}>
+            <DuelBoard match={match} side={0} selected={match.activeSide === 0} select={() => { if (!match.finished) setMatch({ ...match, activeSide: 0 }); }} theme={theme} revealing={revealing}/>
+            <DuelBoard match={match} side={1} selected={match.activeSide === 1} select={() => { if (!match.finished) setMatch({ ...match, activeSide: 1 }); }} theme={theme} revealing={revealing}/>
+          </div>
+        </div>
+        {/* Reserve the same height in broadcast view to keep the boards steady,
+            but hide routine prompts and guess acknowledgements. Final results
+            stay visible so viewers can see who won. */}
+        <div role="status" aria-live="polite" className={`min-h-5 text-center text-xs font-semibold sm:text-sm ${broadcast && !match.finished ? 'invisible' : ''}`}>{message}</div>
+        {match.finished && <div className="flex flex-wrap items-center justify-center gap-2 text-center text-sm">
+          <span>Answers: <strong>{match.players[0].name} — {match.answers[0]}</strong> · <strong>{match.players[1].name} — {match.answers[1]}</strong></span>
+          <Button type="button" className={themeButtonClass} onClick={() => configureNextRound(match)}>Next round / Players</Button>
+        </div>}
+      </>}
+      {message && !match && <p role="status" className="text-center">{message}</p>}
+
+    {match && !match.finished && <section className="w-full shrink-0 px-1 pt-1 sm:px-2">
+      <div className="mx-auto w-full max-w-[1200px] space-y-1">
+        <div className="text-center text-sm font-semibold" aria-live="polite">
+          Typing for {match.players[match.activeSide].name}
+        </div>
+        {/* No width overrides: this is the same keyboard layout and sizing
+            Wordrama uses for its standard single-player game. */}
+        <div className="mx-auto w-full max-w-[760px]">
+          <Keyboard
+            onChar={(letter) => typeKey(letter)}
+            onDelete={() => typeKey('BACKSPACE')}
+            onEnter={submit}
+            onSpace={() => { if (ui?.allowBlankSpaces) typeKey(' '); }}
+            allowBlankSpaces={ui?.allowBlankSpaces ?? false}
+            solution={match.answers[match.activeSide]}
+            guesses={match.players[match.activeSide].guesses}
+            swapEnterAndDelete={ui?.swapDeleteAndEnter ?? false}
+          />
+        </div>
+      </div>
+    </section>}
+    </div>
+    {rosterOpen && match && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 p-4" onMouseDown={e => { if (e.target === e.currentTarget) setRosterOpen(false); }}>
+      <section role="dialog" aria-modal="true" aria-label="Next round players" className={`w-full max-w-lg space-y-4 rounded-xl border p-5 shadow-2xl ${theme.app.panel}`}>
+        <h2 className="text-xl font-bold">Next round — choose players</h2>
+        <p className="text-sm opacity-80">Keep both competitors, replace either one, or enter two new names. Replaced players start with zero wins.</p>
+        {nextNames.map((name, index) => <label key={index} className="block space-y-1 text-sm font-semibold">
+          Player {index + 1}
+          <input className="w-full rounded border bg-transparent p-2" value={name} maxLength={28} onChange={e => setNextNames(old => old.map((item, i) => i === index ? e.target.value : item) as [string, string])} />
+        </label>)}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="default" className={themeButtonClass} onClick={() => setRosterOpen(false)}>Cancel</Button>
+          <Button type="button" className={themeButtonClass} onClick={() => begin(match)}>Same players</Button>
+          <Button type="button" className={themeButtonClass} onClick={() => begin(match, nextNames)}>Start with selected players</Button>
+        </div>
+      </section>
+    </div>}
+    {settingsOpen && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 p-4" onMouseDown={e => { if (e.target === e.currentTarget) setSettingsOpen(false); }}>
+      <section role="dialog" aria-modal="true" aria-label="Duel settings" className={`w-full max-w-md space-y-4 rounded-xl border p-5 shadow-2xl ${theme.app.panel}`}>
+        <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-bold">Duel Settings</h2><Button type="button" variant="default" size="sm" className={themeButtonClass} onClick={() => setSettingsOpen(false)}>Close ×</Button></div>
+        <div className="space-y-2">
+          <label htmlFor="duel-theme" className="block text-sm font-semibold">Appearance theme</label>
+          <Select value={ui?.appearanceThemeId || 'theme.default'} onValueChange={changeTheme}>
+            <SelectTrigger id="duel-theme" className={`w-full ${settingsColors}`} style={settingsSelectStyle}>
+              <SelectValue placeholder="Select a theme" />
+            </SelectTrigger>
+            <SelectContent className={`z-[130] max-h-[min(60vh,24rem)] ${settingsColors}`} style={settingsSelectStyle}>
+              <SelectGroup>
+                <SelectLabel>Themes</SelectLabel>
+                {appearanceThemes.map(item => (
+                  <SelectItem key={item.meta.id} value={item.meta.id} className="focus:bg-black/10 dark:focus:bg-white/10 focus:text-inherit">
+                    {item.meta.name}{item.meta.availability !== 'free' ? (item.meta.entitlementKey && hasActiveEntitlement(item.meta.entitlementKey) ? ' ✨' : ' 🔒') : ''}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          <Link href="/marketplace/themes" className="inline-block text-sm font-semibold underline underline-offset-4">Explore premium themes</Link>
+        </div>
+        <label className="flex items-center justify-between gap-3 text-sm font-semibold">
+          Allow blank spaces while drafting
+          <Switch checked={ui?.allowBlankSpaces ?? false} onCheckedChange={checked => dispatch(setWordleGameUiState({ allowBlankSpaces: checked }))} className={themeSwitchClass} />
+        </label>
+        <p className="text-xs opacity-75">Press Space to skip a tile, then Backspace to revise. Fill every tile before submitting.</p>
+        <label className="flex items-center justify-between gap-3 text-sm font-semibold">
+          Swap Enter and Delete keys
+          <Switch checked={ui?.swapDeleteAndEnter ?? false} onCheckedChange={checked => dispatch(setWordleGameUiState({ swapDeleteAndEnter: checked }))} className={themeSwitchClass} />
+        </label>
+        <label className="flex items-center justify-between gap-3 text-sm font-semibold">
+          Game Sound
+          <Switch checked={ui?.gameSoundEnabled ?? true} onCheckedChange={checked => dispatch(setWordleGameUiState({ gameSoundEnabled: checked }))} className={themeSwitchClass} />
+        </label>
+        <label className="flex items-center justify-between gap-3 text-sm font-semibold">
+          Confetti / Win Celebrations
+          <Switch checked={confettiEnabled} onCheckedChange={checked => toggleConfetti(checked)} className={themeSwitchClass} />
+        </label>
+        {settingsMessage && <p role="alert" className="text-sm text-yellow-400">{settingsMessage}</p>}
+        <p className="border-t pt-3 text-xs opacity-75">Broadcast view hides Wordrama's navigation and fills the screen for OBS or TikTok capture. It does not start a livestream. Press Escape or select Exit broadcast view to return.</p>
+      </section>
+    </div>}
+    <WinCelebration enabled={confettiEnabled} visible={confettiEnabled && celebrate} themeId={ui?.appearanceThemeId} christmasEnabled={false}/>
+  </main>;
+}
