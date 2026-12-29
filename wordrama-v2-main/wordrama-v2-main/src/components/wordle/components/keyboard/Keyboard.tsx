@@ -11,6 +11,7 @@ type Props = {
   onEnter: () => void
   onSpace: () => void
   allowBlankSpaces: boolean
+  inlineSpaceKey?: boolean
   solution: string
   guesses: string[]
   isRevealing?: boolean
@@ -24,6 +25,7 @@ export const Keyboard = ({
   onEnter,
   onSpace,
   allowBlankSpaces,
+  inlineSpaceKey = false,
   solution,
   guesses,
   isRevealing,
@@ -140,6 +142,9 @@ export const Keyboard = ({
             solution={solution}
           />
         ))}
+        {allowBlankSpaces && inlineSpaceKey && (
+          <Key value="SPACE" width={70} onClick={onClick} solution={solution}>Space</Key>
+        )}
         <Key
           width={showPlayAgainKey && !swapEnterAndDelete ? 110 : 81}
           value={
@@ -155,7 +160,7 @@ export const Keyboard = ({
             : showPlayAgainKey ? 'Play Again' : ENTER_TEXT}
         </Key>
       </div>
-      {allowBlankSpaces && (
+      {allowBlankSpaces && !inlineSpaceKey && (
         <div className="mt-2 flex w-full justify-center">
           <Key value="SPACE" width={144} onClick={onClick} solution={solution}>Space</Key>
         </div>
