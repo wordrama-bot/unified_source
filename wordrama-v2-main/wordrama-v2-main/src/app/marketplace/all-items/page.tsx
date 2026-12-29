@@ -473,20 +473,20 @@ export default function AllItemsMarketplacePage() {
             </div>
           )}
           <MarketplaceSection
-            title="Word Packs"
-            items={wordPackItems}
-            renderItem={renderProduct}
-          />
-          
-          <MarketplaceSection
-            title="Premium Themes"
-            items={themeItems}
+            title="Game Modes"
+            items={gameModeItems}
             renderItem={renderProduct}
           />
 
           <MarketplaceSection
-            title="Game Modes"
-            items={gameModeItems}
+            title="Word Packs"
+            items={wordPackItems}
+            renderItem={renderProduct}
+          />
+
+          <MarketplaceSection
+            title="Premium Themes"
+            items={themeItems}
             renderItem={renderProduct}
           />
 
