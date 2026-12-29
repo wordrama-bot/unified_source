@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { confirmDuelLineup, createDuelRoster, enqueueDuelPlayer, previewNextDuelLineup, settleDuelRound } from './duelQueue';
+import { availableNextDuelPlayers, confirmDuelLineup, createDuelRoster, enqueueDuelPlayer, previewNextDuelLineup, settleDuelRound } from './duelQueue';
 
 const wonBy = (winner: 0 | 1) => ({ winner, tied: false, finished: true });
 
@@ -43,5 +43,28 @@ describe('Duel v1.1 host-selected next match', () => {
     roster = confirmDuelLineup(roster, [roster.active[0].id, roster.active[1].id]);
     roster = settleDuelRound(roster, wonBy(0), true);
     expect(roster.active[1].consecutiveWins).toBe(0);
+  });
+
+
+  test('Player 2 winning with no queue is promoted, and loser remains selectable', () => {
+    let roster = createDuelRoster(['Alex', 'Jordan']);
+    roster = settleDuelRound(roster, wonBy(1), true);
+    expect(previewNextDuelLineup(roster, true).map(p => p.name)).toEqual(['Jordan', 'Alex']);
+    expect(availableNextDuelPlayers(roster, true).map(p => p.name)).toEqual(['Alex', 'Jordan']);
+    const proposed = previewNextDuelLineup(roster, true);
+    const next = confirmDuelLineup(roster, [proposed[0].id, proposed[1].id]);
+    expect(next.active.map(p => p.name)).toEqual(['Jordan', 'Alex']);
+    expect(next.retired).toHaveLength(0);
+  });
+
+  test('when queue is populated, loser and retired players are hidden', () => {
+    let roster = enqueueDuelPlayer(createDuelRoster(['Alex', 'Jordan']), 'Taylor');
+    roster = settleDuelRound(roster, wonBy(1), true);
+    expect(previewNextDuelLineup(roster, true).map(p => p.name)).toEqual(['Jordan', 'Taylor']);
+    expect(availableNextDuelPlayers(roster, true).map(p => p.name)).toEqual(['Jordan', 'Taylor']);
+    roster = confirmDuelLineup(roster, [roster.active[1].id, roster.queue[0].id]);
+    roster = settleDuelRound(roster, wonBy(0), true);
+    roster = enqueueDuelPlayer(roster, 'Morgan');
+    expect(availableNextDuelPlayers(roster, true).map(p => p.name)).toEqual(['Jordan', 'Morgan']);
   });
 });

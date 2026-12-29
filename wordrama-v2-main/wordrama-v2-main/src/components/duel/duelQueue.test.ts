@@ -75,7 +75,7 @@ describe('Duel queue and King of the Hill', () => {
     let roster = createDuelRoster(['Alex', 'Jordan']);
     roster = settleDuelRound(roster, win(1), true);
     roster = advanceDuelRound(roster, true);
-    expect(roster.active.map(p => p.name)).toEqual(['Alex', 'Jordan']);
+    expect(roster.active.map(p => p.name)).toEqual(['Jordan', 'Alex']);
     expect(roster.retired).toHaveLength(0);
   });
 

@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { Settings as SettingsIcon } from 'lucide-react';
+import { Settings as SettingsIcon, Info } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useDispatch } from 'react-redux';
 import { setWordleGameUiState } from '@/redux/ui/actions';
@@ -20,14 +21,33 @@ import './duelLayout.css';
 import { WinCelebration } from '@/components/wordle/components/celebrations/WinCelebration';
 import { REVEAL_TIME_MS } from '@/components/wordle/constants/settings';
 import { createDuelMatch, getDuelFeedback, getTieGuessesRemaining, submitDuelGuess, updateDuelDraft, type DuelMatch, type DuelSide, MAX_DUEL_GUESSES } from './duelEngine';
-import { createDuelRoster, enqueueDuelPlayer, removeQueuedDuelPlayer, moveQueuedDuelPlayer, previewNextDuelLineup, settleDuelRound, confirmDuelLineup, type DuelRoster } from './duelQueue';
+import { createDuelRoster, enqueueDuelPlayer, removeQueuedDuelPlayer, moveQueuedDuelPlayer, previewNextDuelLineup, settleDuelRound, confirmDuelLineup, availableNextDuelPlayers, type DuelRoster } from './duelQueue';
+
+/** Hover on desktop; tap or keyboard focus to toggle on touch/mobile. */
+function DuelSettingHelp({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button type="button" aria-label="More information" aria-expanded={open}
+          onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full opacity-90 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+        ><Info className="h-4 w-4" aria-hidden="true" /></button>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" sideOffset={6}
+        onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
+        className="z-[150] w-[min(19rem,calc(100vw-2rem))] border border-slate-600 bg-slate-950 px-3 py-3 text-sm leading-relaxed text-white shadow-xl"
+      >{text}</PopoverContent>
+    </Popover>
+  );
+}
 
 const DUEL_ENTITLEMENT = 'GAME:WORDRAMA_DUEL';
 const PACK = 'FIVE_LETTER';
 
 function pickAnswers(words: string[], previous?: [string, string]): [string, string] | null {
   // Independent secrets: guessing on one board never reveals the other's answer.
-  const options = [...new Set(words.filter(w => /^[a-z]{5}$/i.test(w)).map(w => w.toUpperCase()))];
+  const options = Array.from(new Set(words.filter(w => /^[a-z]{5}$/i.test(w)).map(w => w.toUpperCase())));
   const fresh = options.filter(w => !previous?.includes(w));
   const pool = fresh.length >= 2 ? fresh : options;
   if (pool.length < 2) return null;
@@ -257,6 +277,8 @@ export default function DuelApp() {
       return;
     }
     const proposed = previewNextDuelLineup(duelRoster, kingOfTheHill);
+    // Preselect winner as Player 1 and the next challenger as Player 2.
+    // The host can still review and change eligible selections.
     setNextLineupIds([proposed[0].id, proposed[1].id]);
     setNewMatchPlayer('');
     setRosterOpen(true);
@@ -264,6 +286,11 @@ export default function DuelApp() {
 
   const beginNextRound = () => {
     if (!match?.finished || !duelRoster || !nextLineupIds) return;
+    const available = availableNextDuelPlayers(duelRoster, kingOfTheHill);
+    if (nextLineupIds.some(id => !available.some(player => player.id === id))) {
+      setMessage('A waiting challenger must be selected before returning a losing player.');
+      return;
+    }
     const next = confirmDuelLineup(duelRoster, nextLineupIds);
     if (next === duelRoster) { setMessage('Select two different, available players.'); return; }
     const answers = pickAnswers(wordList, match.answers);
@@ -480,11 +507,30 @@ export default function DuelApp() {
       </section> : <>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 py-1">
           <span className="text-sm font-semibold sm:text-base">Round {match.round}</span>
-          <div className="text-center text-lg font-extrabold leading-tight sm:text-2xl" aria-label={`Score: ${match.players[0].name} ${match.wins[0]}, ${match.players[1].name} ${match.wins[1]}`}>
-            <span>{match.players[0].name}</span> <span className="whitespace-nowrap">{match.wins[0]} – {match.wins[1]}</span> <span>{match.players[1].name}</span>
-            {kingOfTheHill && duelRoster && <div className="text-xs font-semibold text-yellow-300" aria-label="King of the Hill consecutive wins">
-              👑 {duelRoster.active[match.finished && match.winner === 1 ? 1 : 0].name}: {duelRoster.active[match.finished && match.winner === 1 ? 1 : 0].consecutiveWins} consecutive {duelRoster.active[match.finished && match.winner === 1 ? 1 : 0].consecutiveWins === 1 ? 'win' : 'wins'}
-            </div>}
+          <div className="text-center text-lg font-extrabold leading-tight sm:text-2xl">
+            {kingOfTheHill && duelRoster ? (
+              // The champion remains in Player 1 until the host confirms the next lineup.
+              // Immediately after Player 2 wins, show the incoming champion instead.
+              (() => {
+                const champion = duelRoster.active[match.finished && match.winner === 1 ? 1 : 0];
+                return champion.consecutiveWins > 0 ? (
+                  <div aria-label={`${champion.name}, defending champion, ${champion.consecutiveWins} consecutive wins`}>
+                    <div>👑 {champion.name}</div>
+                    <div className="text-sm font-semibold text-yellow-300 sm:text-base">
+                      {champion.consecutiveWins} Consecutive {champion.consecutiveWins === 1 ? 'Win' : 'Wins'}
+                    </div>
+                  </div>
+                ) : (
+                  <div aria-label={`${match.players[0].name} versus ${match.players[1].name}`}>
+                    {match.players[0].name} <span className="opacity-70">vs.</span> {match.players[1].name}
+                  </div>
+                );
+              })()
+            ) : (
+              <div aria-label={`Score: ${match.players[0].name} ${match.wins[0]}, ${match.players[1].name} ${match.wins[1]}`}>
+                <span>{match.players[0].name}</span> <span className="whitespace-nowrap">{match.wins[0]} – {match.wins[1]}</span> <span>{match.players[1].name}</span>
+              </div>
+            )}
           </div>
           <div className="relative z-20 flex flex-wrap items-center justify-end gap-2 justify-self-end">
             {match.finished && <Button type="button" variant="default" className={themeButtonClass} onClick={() => setShowResults(value => !value)}>{showResults ? 'Hide answers' : 'Show answers'}</Button>}
@@ -523,6 +569,7 @@ export default function DuelApp() {
             onEnter={submit}
             onSpace={() => { if (ui?.allowBlankSpaces) typeKey(' '); }}
             allowBlankSpaces={ui?.allowBlankSpaces ?? false}
+            inlineSpaceKey={broadcast}
             solution={match.answers[match.activeSide]}
             guesses={match.players[match.activeSide].guesses}
             swapEnterAndDelete={ui?.swapDeleteAndEnter ?? false}
@@ -557,7 +604,7 @@ export default function DuelApp() {
         {([0, 1] as const).map(index => <label key={index} className="block space-y-1 text-sm font-semibold">
           Player {index + 1}
           <select className="w-full rounded border bg-slate-900 p-2 text-white" value={nextLineupIds[index]} onChange={e => setNextLineupIds(old => old ? old.map((value, i) => i === index ? e.target.value : value) as [string, string] : old)}>
-            {[...duelRoster.active, ...duelRoster.queue, ...duelRoster.retired].map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {entry.wins} wins · #{entry.id.slice(5)}</option>)}
+            {availableNextDuelPlayers(duelRoster, kingOfTheHill).map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {entry.wins} wins · #{entry.id.slice(5)}</option>)}
           </select>
         </label>)}
         {nextLineupIds[0] === nextLineupIds[1] && <p role="alert" className="text-sm text-yellow-300">Select two different competitors.</p>}
@@ -600,37 +647,32 @@ export default function DuelApp() {
           </Select>
           <Link href="/marketplace/themes" className="inline-block text-sm font-semibold underline underline-offset-4">Explore premium themes</Link>
         </div>
-        <label className="flex items-center justify-between gap-3 text-sm font-semibold">
-          King of the Hill (winner stays, challenger rotates in)
+        <div className="border-t border-current/20 pt-3" />
+        <div className="flex items-center justify-between gap-3 text-sm font-semibold">
+          <div className="flex min-w-0 items-center gap-1.5"><span>King of the Hill</span><DuelSettingHelp text="Winner stays, challenger rotates in. Automatic rotation happens only when a queued challenger is available. The host confirms players before each match." /></div>
           <Switch checked={kingOfTheHill} disabled={!!match && !match.finished && match.players.some(player => player.guesses.length > 0)} onCheckedChange={toggleKingOfTheHill} className={themeSwitchClass} />
-        </label>
-        <p className="text-xs opacity-75">Automatic rotation happens only when a queued challenger is available. The host confirms every next match.</p>
-        <label className="flex items-center justify-between gap-3 text-sm font-semibold">
-          Allow Ties (Player 2 can match Player 1's guess count)
+        </div>
+        <div className="flex items-center justify-between gap-3 text-sm font-semibold">
+          <div className="flex min-w-0 items-center gap-1.5"><span>Allow Ties</span><DuelSettingHelp text="Player 2 has one final chance to guess after Player 1 solves. The host can change this rule before the first guess of a match or after a match ends." /></div>
           <Switch checked={allowTies} disabled={!!match && !match.finished && match.players.some(player => player.guesses.length > 0)} onCheckedChange={toggleTies} className={themeSwitchClass} />
-        </label>
-        <p className="text-xs opacity-75">
-          {match && !match.finished && match.players.some(player => player.guesses.length > 0)
-            ? 'This rule is locked until the round ends.'
-            : 'You can change this rule before the first guess of a round or after a round ends.'}
-        </p>
-        <label className="flex items-center justify-between gap-3 text-sm font-semibold">
-          Allow blank spaces while drafting
+        </div>
+        <div className="border-t border-current/20 pt-3" />
+        <div className="flex items-center justify-between gap-3 text-sm font-semibold">
+          <div className="flex min-w-0 items-center gap-1.5"><span>Allow Blank Spaces</span><DuelSettingHelp text="Press Space to skip a cell while drafting. Fill every cell before submitting." /></div>
           <Switch checked={ui?.allowBlankSpaces ?? false} onCheckedChange={checked => dispatch(setWordleGameUiState({ allowBlankSpaces: checked }))} className={themeSwitchClass} />
-        </label>
-        <p className="text-xs opacity-75">Press Space to skip a tile, then Backspace to revise. Fill every tile before submitting.</p>
-        <label className="flex items-center justify-between gap-3 text-sm font-semibold">
-          Swap Enter and Delete keys
+        </div>
+        <div className="flex items-center justify-between gap-3 text-sm font-semibold">
+          <div className="flex min-w-0 items-center gap-1.5"><span>Swap Keys</span><DuelSettingHelp text="Swap the Delete and Enter keys on the on-screen keyboard." /></div>
           <Switch checked={ui?.swapDeleteAndEnter ?? false} onCheckedChange={checked => dispatch(setWordleGameUiState({ swapDeleteAndEnter: checked }))} className={themeSwitchClass} />
-        </label>
-        <label className="flex items-center justify-between gap-3 text-sm font-semibold">
-          Game Sound
-          <Switch checked={ui?.gameSoundEnabled ?? true} onCheckedChange={checked => dispatch(setWordleGameUiState({ gameSoundEnabled: checked }))} className={themeSwitchClass} />
-        </label>
-        <label className="flex items-center justify-between gap-3 text-sm font-semibold">
-          Confetti / Win Celebrations
+        </div>
+        <div className="flex items-center justify-between gap-3 text-sm font-semibold">
+          <div className="flex min-w-0 items-center gap-1.5"><span>Show Confetti</span><DuelSettingHelp text="Enable or disable win celebration effects." /></div>
           <Switch checked={confettiEnabled} onCheckedChange={checked => toggleConfetti(checked)} className={themeSwitchClass} />
-        </label>
+        </div>
+        <div className="flex items-center justify-between gap-3 text-sm font-semibold">
+          <div className="flex min-w-0 items-center gap-1.5"><span>Game Sound</span><DuelSettingHelp text="Enable or disable game sounds." /></div>
+          <Switch checked={ui?.gameSoundEnabled ?? true} onCheckedChange={checked => dispatch(setWordleGameUiState({ gameSoundEnabled: checked }))} className={themeSwitchClass} />
+        </div>
         {settingsMessage && <p role="alert" className="text-sm text-yellow-400">{settingsMessage}</p>}
         <p className="border-t pt-3 text-xs opacity-75">Broadcast view hides Wordrama's navigation and fills the screen for OBS or TikTok capture. It does not start a livestream. Press Escape or select Exit broadcast view to return.</p>
       </section>

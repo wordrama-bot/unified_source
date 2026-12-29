@@ -82,26 +82,27 @@ export function settleDuelRound(roster: DuelRoster, outcome: DuelRoundOutcome, k
 export function previewNextDuelLineup(roster: DuelRoster, kingOfTheHill: boolean): [DuelEntrant, DuelEntrant] {
   const result = roster.lastOutcome;
   const challenger = roster.queue[0];
-  if (!kingOfTheHill || !result?.finished || result.winner === null || !challenger) {
+  if (!kingOfTheHill || !result?.finished || result.winner === null) {
     return roster.active;
   }
-  // Winning challenger becomes the defending Player 1; otherwise Player 1 stays.
-  return result.winner === 0
-    ? [roster.active[0], challenger]
-    : [roster.active[1], challenger];
+  // Player 2 becomes Player 1 whenever they win, even without a queue.
+  // If nobody is waiting, the previous champion is available as challenger.
+  if (result.winner === 1) return [roster.active[1], challenger ?? roster.active[0]];
+  return challenger ? [roster.active[0], challenger] : roster.active;
 }
 
 /** Advance only after the host confirms the proposed lineup. */
 export function advanceDuelRound(roster: DuelRoster, kingOfTheHill: boolean): DuelRoster {
   if (roster.lastSettledRound !== roster.round) return roster;
   const active = previewNextDuelLineup(roster, kingOfTheHill);
-  const rotating = active[1].id !== roster.active[1].id;
-  const displaced = rotating ? roster.active.find(p => p.id !== active[0].id) : undefined;
+  const incomingFromQueue = roster.queue.some(p => p.id === active[1].id);
+  const selected = new Set(active.map(p => p.id));
+  const displaced = roster.active.filter(p => !selected.has(p.id));
   return {
     ...roster,
     active,
-    queue: rotating ? roster.queue.slice(1) : roster.queue,
-    retired: displaced ? [...roster.retired, { ...displaced, consecutiveWins: 0 }] : roster.retired,
+    queue: incomingFromQueue ? roster.queue.filter(p => p.id !== active[1].id) : roster.queue,
+    retired: [...roster.retired, ...displaced.map(p => ({ ...p, consecutiveWins: 0 }))],
     round: roster.round + 1,
     lastOutcome: null,
     lastSettledRound: null,
@@ -129,4 +130,15 @@ export function confirmDuelLineup(roster: DuelRoster, ids: [string, string]): Du
     lastOutcome: null,
     lastSettledRound: null,
   };
+}
+
+/** Selectable competitors for the host's Next Match dialog.
+ * In KOTH, waiting challengers take priority: the most recent loser and previously
+ * eliminated entrants cannot be selected while the queue is nonempty.
+ */
+export function availableNextDuelPlayers(roster: DuelRoster, kingOfTheHill: boolean): DuelEntrant[] {
+  const all = [...roster.active, ...roster.queue, ...roster.retired];
+  if (!kingOfTheHill || !roster.lastOutcome?.finished || roster.queue.length === 0) return all;
+  const loserSide = roster.lastOutcome.winner === null ? null : (1 - roster.lastOutcome.winner) as 0 | 1;
+  return [...roster.active.filter((entry, side) => side !== loserSide), ...roster.queue];
 }
