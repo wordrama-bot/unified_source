@@ -410,6 +410,12 @@ function AuthenticatedHome() {
           Icon: SpellBee,
           text: 'Guess the word from the clues given.',
           } */,{
+          title: 'Wordrama Duel',
+          link: '/games/duel',
+          image: '/images/games/wordrama-duel.png',
+          Icon: Wordle,
+          text: 'Host two-player word battles. $19.99 lifetime unlock or included with CREATOR.',
+        },{
           title: 'More Games',
           link: '/games',
           Icon: MoreGames,
@@ -427,6 +433,13 @@ function AuthenticatedHome() {
             image: '/images/games/wordrama-custom.png',
             Icon: Wordle,
             text: 'Create a custom Wordle game to play with friends.',
+          },
+          {
+            title: 'Wordrama Duel',
+            link: '/games/duel',
+            image: '/images/games/wordrama-duel.png',
+            Icon: Wordle,
+            text: 'Host two-player word battles. $19.99 lifetime unlock or included with CREATOR.',
           }
           /*,{
           title: 'Spell Bee',
