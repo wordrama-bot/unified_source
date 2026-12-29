@@ -278,16 +278,108 @@ export default function DuelApp() {
   }, [match, settingsOpen, rosterOpen, ui?.allowBlankSpaces]);
 
   if (authLoading || (user && ((billingLoading && !billing) || (entitlementsLoading && !entitlements)))) return <main className="mx-auto max-w-4xl p-8 text-center">Checking Duel access…</main>;
-  if (!hasAccess) return <main className="mx-auto max-w-2xl p-6 sm:p-12 text-center space-y-5">
+  // A failed entitlement check is not proof that the player needs to buy Duel.
+  if (user && !hasAccess && (billingError || entitlementsError)) return <main className="mx-auto max-w-2xl space-y-5 p-6 text-center sm:p-12">
     <h1 className="text-3xl font-bold">Wordrama Duel</h1>
-    <p>Hosting Duel requires the <strong>Wordrama Duel</strong> game unlock. It will be available for a one-time $19.99 purchase or included with CREATOR. Card purchases are not enabled during development.</p>
-    {user && (billingError || entitlementsError) ? <p className="text-sm" role="alert">We couldn't fully verify your access right now. Please retry shortly.</p> : null}
+    <p role="alert">We couldn't verify your Duel access right now. Please try again before purchasing an unlock.</p>
     <div className="flex flex-wrap justify-center gap-3">
-      {!user && <Link className="rounded-lg border px-5 py-3 font-semibold" href="/login">Sign in</Link>}
-      <Link className="rounded-lg bg-yellow-400 px-5 py-3 font-semibold text-black" href="/subscribe">Explore CREATOR</Link>
+      <button type="button" className="rounded-lg bg-yellow-400 px-5 py-3 font-semibold text-black" onClick={() => window.location.reload()}>Retry access check</button>
       <Link className="rounded-lg border px-5 py-3 font-semibold" href="/games">Back to games</Link>
     </div>
   </main>;
+  if (!hasAccess) return (
+    <main className="mx-auto max-w-5xl p-6 sm:p-12 text-center">
+      <div className="space-y-6">
+        <div className="space-y-3">
+          <h1 className="text-3xl font-bold sm:text-5xl">Wordrama Duel</h1>
+          <p className="mx-auto max-w-3xl text-base leading-7 sm:text-xl">
+            Host two-player Wordrama battles with independent hidden words,
+            scorekeeping, and a livestream-friendly Broadcast View.
+          </p>
+        </div>
+
+        {user && (billingError || entitlementsError) ? (
+          <div
+            className="mx-auto max-w-2xl rounded-xl border border-yellow-400/50 bg-yellow-400/10 px-4 py-3 text-sm"
+            role="alert"
+          >
+            We couldn&apos;t fully verify your access right now. Please retry shortly.
+          </div>
+        ) : null}
+
+        <div className="mx-auto grid max-w-4xl gap-4 md:grid-cols-2">
+          <div className="flex flex-col justify-between rounded-2xl border p-6 text-left shadow-sm">
+            <div className="space-y-3">
+              <div className="text-center md:text-left">
+                <h2 className="text-2xl font-bold">$19.99</h2>
+                <p className="text-sm opacity-80">
+                  One-time purchase · lifetime access
+                </p>
+              </div>
+
+              <p className="text-sm leading-6 opacity-90">
+                Buy Wordrama Duel once and keep permanent access to the mode for
+                host-controlled head-to-head matches and Broadcast View.
+              </p>
+            </div>
+
+            <div className="mt-5">
+              <Link
+                className="inline-flex w-full items-center justify-center rounded-lg bg-yellow-400 px-5 py-3 font-semibold text-black transition hover:brightness-95"
+                href="/marketplace/all-items"
+              >
+                Unlock Duel in Marketplace
+              </Link>
+            </div>
+          </div>
+
+          <div className="flex flex-col justify-between rounded-2xl border p-6 text-left shadow-sm">
+            <div className="space-y-3">
+              <div className="text-center md:text-left">
+                <h2 className="text-2xl font-bold">Included with CREATOR</h2>
+                <p className="text-sm opacity-80">
+                  Active subscription required
+                </p>
+              </div>
+
+              <p className="text-sm leading-6 opacity-90">
+                Wordrama Duel is included with an active CREATOR subscription,
+                making it a great option for streamers and presenters who want
+                ongoing access plus CREATOR benefits.
+              </p>
+            </div>
+
+            <div className="mt-5">
+              <Link
+                className="inline-flex w-full items-center justify-center rounded-lg border px-5 py-3 font-semibold transition hover:bg-white/5"
+                href="/subscribe"
+              >
+                Explore CREATOR
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap justify-center gap-3 pt-2">
+          {!user && (
+            <Link
+              className="rounded-lg border px-5 py-3 font-semibold transition hover:bg-white/5"
+              href="/login"
+            >
+              Sign in
+            </Link>
+          )}
+
+          <Link
+            className="rounded-lg border px-5 py-3 font-semibold transition hover:bg-white/5"
+            href="/games"
+          >
+            Back to games
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
 
   return <main className={`${broadcast ? 'fixed inset-0 z-[100] h-[100dvh] overflow-hidden' : 'min-h-[calc(100dvh-90px)] overflow-x-hidden'} flex flex-col ${theme.app.background} ${theme.app.text}`}>
     {/* Broadcast is height-constrained; normal view can grow and scroll instead of clipping the board. */}
