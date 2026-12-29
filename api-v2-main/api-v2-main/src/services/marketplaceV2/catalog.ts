@@ -8,6 +8,7 @@ export const CATALOG: CatalogItem[] = [
     sku: 'GAME-WORDRAMA-DUEL',
     itemType: 'GAME',
     itemName: 'Wordrama Duel',
+    image: '/images/games/wordrama-duel.png',
     priceCoins: 0,
     priceUsdCents: 1999,
     entitlementKey: 'GAME:WORDRAMA_DUEL',

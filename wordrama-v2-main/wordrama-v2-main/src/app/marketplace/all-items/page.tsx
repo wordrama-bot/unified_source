@@ -431,6 +431,10 @@ export default function AllItemsMarketplacePage() {
                   <RadioGroupItem value="THEME" id="THEME" />
                   <Label htmlFor="THEME">Themes</Label>
                 </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="GAME_MODE" id="GAME_MODE" />
+                  <Label htmlFor="GAME_MODE">Game Modes</Label>
+                </div>
               </RadioGroup>
             </div>
 

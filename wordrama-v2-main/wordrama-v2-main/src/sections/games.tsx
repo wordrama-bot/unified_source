@@ -32,6 +32,7 @@ export default function Games({
       {
         title: 'Wordrama Duel',
         link: '/games/duel',
+        image: '/images/games/wordrama-duel.png',
         Icon: Wordle,
         text: 'Host a two-player Wordrama showdown. $19.99 lifetime unlock or included with CREATOR.',
       },
