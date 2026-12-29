@@ -20,6 +20,7 @@ import './duelLayout.css';
 import { WinCelebration } from '@/components/wordle/components/celebrations/WinCelebration';
 import { REVEAL_TIME_MS } from '@/components/wordle/constants/settings';
 import { createDuelMatch, getDuelFeedback, getTieGuessesRemaining, submitDuelGuess, updateDuelDraft, type DuelMatch, type DuelSide, MAX_DUEL_GUESSES } from './duelEngine';
+import { createDuelRoster, enqueueDuelPlayer, removeQueuedDuelPlayer, moveQueuedDuelPlayer, previewNextDuelLineup, settleDuelRound, confirmDuelLineup, type DuelRoster } from './duelQueue';
 
 const DUEL_ENTITLEMENT = 'GAME:WORDRAMA_DUEL';
 const PACK = 'FIVE_LETTER';
@@ -142,8 +143,13 @@ export default function DuelApp() {
   const allowed = useMemo(() => new Set<string>([...wordList, ...(wordPack?.data?.validGuesses ?? [])].map((w: string) => w.toLowerCase())), [wordList, wordPack]);
   const [match, setMatch] = useState<DuelMatch | null>(null);
   const [names, setNames] = useState<[string, string]>(['Player 1', 'Player 2']);
-  const [nextNames, setNextNames] = useState<[string, string]>(['Player 1', 'Player 2']);
   const [rosterOpen, setRosterOpen] = useState(false);
+  const [duelRoster, setDuelRoster] = useState<DuelRoster | null>(null);
+  const [kingOfTheHill, setKingOfTheHill] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [queueDraft, setQueueDraft] = useState('');
+  const [nextLineupIds, setNextLineupIds] = useState<[string, string] | null>(null);
+  const [newMatchPlayer, setNewMatchPlayer] = useState('');
   const [message, setMessage] = useState('');
   const [broadcast, setBroadcast] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -169,8 +175,15 @@ export default function DuelApp() {
     try {
       setConfettiEnabled(window.localStorage.getItem('wordrama-duel-confetti-enabled') !== 'false');
       setAllowTies(window.localStorage.getItem('wordrama-duel-allow-ties') === 'true');
+      setKingOfTheHill(window.localStorage.getItem('wordrama-duel-king-of-the-hill') === 'true');
     } catch { /* Browser storage may be unavailable; keep defaults. */ }
   }, []);
+
+  const toggleKingOfTheHill = (enabled: boolean) => {
+    setKingOfTheHill(enabled);
+    try { window.localStorage.setItem('wordrama-duel-king-of-the-hill', String(enabled)); }
+    catch { /* Continue with session preference when storage is unavailable. */ }
+  };
 
   const toggleTies = (enabled: boolean) => {
     setAllowTies(enabled);
@@ -219,28 +232,50 @@ export default function DuelApp() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [broadcast, settingsOpen]);
 
-  const begin = (previous?: DuelMatch, roster?: [string, string]) => {
-    const answers = pickAnswers(wordList, previous?.answers);
-    if (!answers) { setMessage('At least two distinct five-letter words are required. Please try again later.'); return; }
-    const selectedNames = roster || (previous ? [previous.players[0].name, previous.players[1].name] as [string, string] : names);
-    const cleanedNames: [string, string] = [selectedNames[0].trim() || 'Player 1', selectedNames[1].trim() || 'Player 2'];
-    // Scores belong to participants, not board slots. A replacement starts at 0.
-    const wins: [number, number] = previous ? [
-      cleanedNames[0] === previous.players[0].name ? previous.wins[0] : 0,
-      cleanedNames[1] === previous.players[1].name ? previous.wins[1] : 0,
-    ] : [0, 0];
-    setMatch(createDuelMatch(answers, cleanedNames, previous ? previous.round + 1 : 1, wins));
-    setShowResults(true);
-    setNextNames(cleanedNames);
-    setNames(cleanedNames);
+  const begin = () => {
+    const answers = pickAnswers(wordList);
+    if (!answers) { setMessage('At least two distinct five-letter words are required.'); return; }
+    const clean: [string, string] = [names[0].trim() || 'Player 1', names[1].trim() || 'Player 2'];
+    setDuelRoster(createDuelRoster(clean));
+    setMatch(createDuelMatch(answers, clean));
     setRosterOpen(false);
+    setShowResults(true);
     setCelebrate(false);
     setRevealing(null);
-    setMessage('Each competitor has a different hidden word. Select a board and enter a guess.');
+    setMessage('Select a board and enter a guess.');
   };
+
+  const addToQueue = (name: string) => {
+    if (!duelRoster || !name.trim()) return;
+    setDuelRoster(prev => prev ? enqueueDuelPlayer(prev, name) : prev);
+    setQueueDraft('');
+  };
+
   const configureNextRound = (current: DuelMatch) => {
-    setNextNames([current.players[0].name, current.players[1].name]);
+    if (!current.finished || !duelRoster || duelRoster.lastSettledRound !== duelRoster.round) {
+      setMessage('Finish this round before selecting the next match.');
+      return;
+    }
+    const proposed = previewNextDuelLineup(duelRoster, kingOfTheHill);
+    setNextLineupIds([proposed[0].id, proposed[1].id]);
+    setNewMatchPlayer('');
     setRosterOpen(true);
+  };
+
+  const beginNextRound = () => {
+    if (!match?.finished || !duelRoster || !nextLineupIds) return;
+    const next = confirmDuelLineup(duelRoster, nextLineupIds);
+    if (next === duelRoster) { setMessage('Select two different, available players.'); return; }
+    const answers = pickAnswers(wordList, match.answers);
+    if (!answers) { setMessage('At least two five-letter solutions are required.'); return; }
+    setDuelRoster(next);
+    setMatch(createDuelMatch(answers, [next.active[0].name, next.active[1].name], next.round, [next.active[0].wins, next.active[1].wins]));
+    setNames([next.active[0].name, next.active[1].name]);
+    setRosterOpen(false);
+    setShowResults(true);
+    setCelebrate(false);
+    setRevealing(null);
+    setMessage('Next match ready. Select a board and enter a guess.');
   };
 
   const changeDraft = (draft: string) => {
@@ -249,10 +284,13 @@ export default function DuelApp() {
     setMessage('');
   };
   const submit = () => {
-    if (!match) return;
+    if (!match || match.finished || queueOpen || rosterOpen || settingsOpen) return;
     const { match: next, error } = submitDuelGuess(match, match.activeSide, allowed, { allowTies });
     if (error) { setMessage(error); return; }
     setMatch(next);
+    if (next.finished) {
+      setDuelRoster(prev => prev ? settleDuelRound(prev, { winner: next.winner, tied: next.tied, finished: true }, kingOfTheHill) : prev);
+    }
     setRevealing({ side: match.activeSide, row: match.players[match.activeSide].guesses.length });
     if (next.finished) {
       setShowResults(true);
@@ -272,7 +310,7 @@ export default function DuelApp() {
     } else setMessage(`${next.players[match.activeSide].name}'s guess recorded. Select a board to continue.`);
   };
   const typeKey = (key: string) => {
-    if (!match || match.finished) return;
+    if (!match || match.finished || queueOpen || rosterOpen || settingsOpen) return;
     const draft = match.players[match.activeSide].draft;
     changeDraft(key === 'BACKSPACE' ? draft.slice(0, -1) : draft + key);
   };
@@ -282,7 +320,7 @@ export default function DuelApp() {
   // browser scrolls or the regular keyboard's document listener executes.
   // All other keys continue through the native Wordrama Keyboard component.
   useEffect(() => {
-    if (!match || match.finished || settingsOpen || rosterOpen) return;
+    if (!match || match.finished || settingsOpen || rosterOpen || queueOpen) return;
 
     const onDuelShortcut = (event: KeyboardEvent) => {
       if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
@@ -304,7 +342,7 @@ export default function DuelApp() {
 
     window.addEventListener('keydown', onDuelShortcut, true);
     return () => window.removeEventListener('keydown', onDuelShortcut, true);
-  }, [match, settingsOpen, rosterOpen, ui?.allowBlankSpaces]);
+  }, [match, settingsOpen, rosterOpen, queueOpen, ui?.allowBlankSpaces]);
 
   if (authLoading || (user && ((billingLoading && !billing) || (entitlementsLoading && !entitlements)))) return <main className="mx-auto max-w-4xl p-8 text-center">Checking Duel access…</main>;
   // A failed entitlement check is not proof that the player needs to buy Duel.
@@ -419,6 +457,7 @@ export default function DuelApp() {
           {!broadcast && <p className="text-xs opacity-70">Two boards · Two independent words · Host-controlled</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {match && <Button type="button" variant="default" className={`${themeButtonClass} shrink-0 whitespace-nowrap`} onClick={() => setQueueOpen(true)}>Queue ({duelRoster?.queue.length ?? 0})</Button>}
           <Button type="button" onClick={() => setSettingsOpen(true)} className={`${themeButtonClass} h-10 w-10 shrink-0 self-center p-0`} title="Duel settings" aria-label="Duel settings and themes"><SettingsIcon className="h-5 w-5" aria-hidden="true" /></Button>
           <Button type="button" onClick={(event) => { event.currentTarget.blur(); setBroadcast(b => !b); }} className={themeButtonClass} title="Hide Wordrama navigation for OBS and mobile livestream capture">{broadcast ? 'Exit broadcast view' : 'Broadcast view'}</Button>
           {!broadcast && <Button asChild variant="default" className={themeButtonClass}><Link href="/games">Games</Link></Button>}
@@ -443,10 +482,13 @@ export default function DuelApp() {
           <span className="text-sm font-semibold sm:text-base">Round {match.round}</span>
           <div className="text-center text-lg font-extrabold leading-tight sm:text-2xl" aria-label={`Score: ${match.players[0].name} ${match.wins[0]}, ${match.players[1].name} ${match.wins[1]}`}>
             <span>{match.players[0].name}</span> <span className="whitespace-nowrap">{match.wins[0]} – {match.wins[1]}</span> <span>{match.players[1].name}</span>
+            {kingOfTheHill && duelRoster && <div className="text-xs font-semibold text-yellow-300" aria-label="King of the Hill consecutive wins">
+              👑 {duelRoster.active[match.finished && match.winner === 1 ? 1 : 0].name}: {duelRoster.active[match.finished && match.winner === 1 ? 1 : 0].consecutiveWins} consecutive {duelRoster.active[match.finished && match.winner === 1 ? 1 : 0].consecutiveWins === 1 ? 'win' : 'wins'}
+            </div>}
           </div>
           <div className="relative z-20 flex flex-wrap items-center justify-end gap-2 justify-self-end">
             {match.finished && <Button type="button" variant="default" className={themeButtonClass} onClick={() => setShowResults(value => !value)}>{showResults ? 'Hide answers' : 'Show answers'}</Button>}
-            <Button type="button" className={themeButtonClass} onClick={() => configureNextRound(match)}>{match.finished ? 'Next round' : 'New round'}</Button>
+            {match.finished && <Button type="button" className={themeButtonClass} onClick={() => configureNextRound(match)}>Next Match</Button>}
           </div>
         </div>
         {/* Only broadcast centers boards in the remaining viewport height.
@@ -489,18 +531,50 @@ export default function DuelApp() {
       </div>
     </section>}
     </div>
-    {rosterOpen && match && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 p-4" onMouseDown={e => { if (e.target === e.currentTarget) setRosterOpen(false); }}>
-      <section role="dialog" aria-modal="true" aria-label="Next round players" className={`w-full max-w-lg space-y-4 rounded-xl border p-5 shadow-2xl ${theme.app.panel}`}>
-        <h2 className="text-xl font-bold">Next round — choose players</h2>
-        <p className="text-sm opacity-80">Keep both competitors, replace either one, or enter two new names. Replaced players start with zero wins.</p>
-        {nextNames.map((name, index) => <label key={index} className="block space-y-1 text-sm font-semibold">
+    {queueOpen && duelRoster && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-3" onMouseDown={e => { if (e.target === e.currentTarget) setQueueOpen(false); }}>
+      <section role="dialog" aria-modal="true" aria-label="Player queue" className={`w-full max-w-lg max-h-[90dvh] overflow-y-auto space-y-3 rounded-xl border p-4 shadow-2xl ${theme.app.panel}`}>
+        <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-bold">Player Queue</h2><Button type="button" variant="default" onClick={() => setQueueOpen(false)}>Close</Button></div>
+        <p className="text-sm opacity-80">Add challengers and change their order. Queue order is used when King of the Hill is on; in normal mode the host can still select anyone for the next match.</p>
+        <form onSubmit={e => { e.preventDefault(); addToQueue(queueDraft); }} className="flex gap-2">
+          <input aria-label="New queued player" className="min-w-0 flex-1 rounded border bg-transparent p-2" maxLength={28} placeholder="New player name" value={queueDraft} onChange={e => setQueueDraft(e.target.value)} />
+          <Button type="submit" className={themeButtonClass} disabled={!queueDraft.trim()}>Add player</Button>
+        </form>
+        <div className="space-y-2">
+          {duelRoster.queue.length === 0 && <p className="text-sm opacity-75">Queue is empty. Add a challenger to get started.</p>}
+          {duelRoster.queue.map((entry, index) => <div key={entry.id} className="flex items-center gap-2 rounded border p-2">
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold">{index + 1}. {entry.name}</span>
+            <Button type="button" variant="default" size="sm" aria-label={`Move ${entry.name} up`} disabled={index === 0} onClick={() => setDuelRoster(prev => prev ? moveQueuedDuelPlayer(prev, entry.id, -1) : prev)}>↑</Button>
+            <Button type="button" variant="default" size="sm" aria-label={`Move ${entry.name} down`} disabled={index === duelRoster.queue.length - 1} onClick={() => setDuelRoster(prev => prev ? moveQueuedDuelPlayer(prev, entry.id, 1) : prev)}>↓</Button>
+            <Button type="button" variant="default" size="sm" aria-label={`Remove ${entry.name}`} onClick={() => setDuelRoster(prev => prev ? removeQueuedDuelPlayer(prev, entry.id) : prev)}>Remove</Button>
+          </div>)}
+        </div>
+      </section>
+    </div>}
+    {rosterOpen && match && duelRoster && nextLineupIds && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 p-3" onMouseDown={e => { if (e.target === e.currentTarget) setRosterOpen(false); }}>
+      <section role="dialog" aria-modal="true" aria-label="Next match players" className={`w-full max-w-lg max-h-[90dvh] overflow-y-auto space-y-4 rounded-xl border p-5 shadow-2xl ${theme.app.panel}`}>
+        <h2 className="text-xl font-bold">Next Match</h2>
+        <p className="text-sm opacity-80">{kingOfTheHill ? 'The winner stays in Player 1 when there is a challenger waiting. You can change either selection.' : 'Keep your competitors or select different players.'} Wins follow the person, not the board.</p>
+        {([0, 1] as const).map(index => <label key={index} className="block space-y-1 text-sm font-semibold">
           Player {index + 1}
-          <input className="w-full rounded border bg-transparent p-2" value={name} maxLength={28} onChange={e => setNextNames(old => old.map((item, i) => i === index ? e.target.value : item) as [string, string])} />
+          <select className="w-full rounded border bg-slate-900 p-2 text-white" value={nextLineupIds[index]} onChange={e => setNextLineupIds(old => old ? old.map((value, i) => i === index ? e.target.value : value) as [string, string] : old)}>
+            {[...duelRoster.active, ...duelRoster.queue, ...duelRoster.retired].map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {entry.wins} wins · #{entry.id.slice(5)}</option>)}
+          </select>
         </label>)}
+        {nextLineupIds[0] === nextLineupIds[1] && <p role="alert" className="text-sm text-yellow-300">Select two different competitors.</p>}
+        <form onSubmit={e => {
+          e.preventDefault();
+          if (!newMatchPlayer.trim()) return;
+          const newId = `duel-${duelRoster.nextId}`;
+          setDuelRoster(prev => prev ? enqueueDuelPlayer(prev, newMatchPlayer) : prev);
+          setNextLineupIds(old => old ? [old[0], newId] : old);
+          setNewMatchPlayer('');
+        }} className="flex gap-2">
+          <input aria-label="Add a new challenger" className="min-w-0 flex-1 rounded border bg-transparent p-2" maxLength={28} placeholder="Add new player" value={newMatchPlayer} onChange={e => setNewMatchPlayer(e.target.value)} />
+          <Button type="submit" variant="default" disabled={!newMatchPlayer.trim()}>Add as Player 2</Button>
+        </form>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="default" className={themeButtonClass} onClick={() => setRosterOpen(false)}>Cancel</Button>
-          <Button type="button" className={themeButtonClass} onClick={() => begin(match)}>Same players</Button>
-          <Button type="button" className={themeButtonClass} onClick={() => begin(match, nextNames)}>Start with selected players</Button>
+          <Button type="button" variant="default" onClick={() => setRosterOpen(false)}>Cancel</Button>
+          <Button type="button" className={themeButtonClass} disabled={nextLineupIds[0] === nextLineupIds[1]} onClick={beginNextRound}>Start Next Match</Button>
         </div>
       </section>
     </div>}
@@ -526,6 +600,11 @@ export default function DuelApp() {
           </Select>
           <Link href="/marketplace/themes" className="inline-block text-sm font-semibold underline underline-offset-4">Explore premium themes</Link>
         </div>
+        <label className="flex items-center justify-between gap-3 text-sm font-semibold">
+          King of the Hill (winner stays, challenger rotates in)
+          <Switch checked={kingOfTheHill} disabled={!!match && !match.finished && match.players.some(player => player.guesses.length > 0)} onCheckedChange={toggleKingOfTheHill} className={themeSwitchClass} />
+        </label>
+        <p className="text-xs opacity-75">Automatic rotation happens only when a queued challenger is available. The host confirms every next match.</p>
         <label className="flex items-center justify-between gap-3 text-sm font-semibold">
           Allow Ties (Player 2 can match Player 1's guess count)
           <Switch checked={allowTies} disabled={!!match && !match.finished && match.players.some(player => player.guesses.length > 0)} onCheckedChange={toggleTies} className={themeSwitchClass} />

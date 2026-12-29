@@ -65,7 +65,7 @@ export function settleDuelRound(roster: DuelRoster, outcome: DuelRoundOutcome, k
   if (!outcome.finished || roster.lastSettledRound === roster.round) return roster;
   const active = roster.active.map((entry, side) => {
     if (outcome.winner !== side) {
-      return outcome.winner !== null && kingOfTheHill && side === 0
+      return outcome.winner !== null && kingOfTheHill
         ? { ...entry, consecutiveWins: 0 }
         : entry;
     }
@@ -102,6 +102,29 @@ export function advanceDuelRound(roster: DuelRoster, kingOfTheHill: boolean): Du
     active,
     queue: rotating ? roster.queue.slice(1) : roster.queue,
     retired: displaced ? [...roster.retired, { ...displaced, consecutiveWins: 0 }] : roster.retired,
+    round: roster.round + 1,
+    lastOutcome: null,
+    lastSettledRound: null,
+  };
+}
+
+/** Confirm a host-selected pair by stable IDs, carrying player totals across positions.
+ * Queued entrants used in the pair leave the queue; displaced competitors become retired.
+ * Returning retired competitors can be selected again in later matches.
+ */
+export function confirmDuelLineup(roster: DuelRoster, ids: [string, string]): DuelRoster {
+  if (roster.lastSettledRound !== roster.round || ids[0] === ids[1]) return roster;
+  const all = [...roster.active, ...roster.queue, ...roster.retired];
+  const first = all.find(p => p.id === ids[0]);
+  const second = all.find(p => p.id === ids[1]);
+  if (!first || !second) return roster;
+  const selected = new Set(ids);
+  return {
+    ...roster,
+    active: [first, second],
+    queue: roster.queue.filter(p => !selected.has(p.id)),
+    retired: [...roster.retired.filter(p => !selected.has(p.id)),
+      ...roster.active.filter(p => !selected.has(p.id)).map(p => ({ ...p, consecutiveWins: 0 }))],
     round: roster.round + 1,
     lastOutcome: null,
     lastSettledRound: null,
