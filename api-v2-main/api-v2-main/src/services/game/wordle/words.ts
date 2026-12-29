@@ -1,3 +1,4 @@
+import { selectDailySolution } from './daily-selection';
 import * as changeKeys from 'change-case/keys';
 import moment from 'moment';
 import { db } from '../../../models';
@@ -270,28 +271,67 @@ function getDaysSinceStart(
   month: number = 8,
   day: number = 14,
 ) {
-  return moment().diff(moment([year, month - 1, day]), 'days');
+  return moment.utc().diff(moment.utc([year, month - 1, day]), 'days');
 }
 
-// TODO: Implement reshuffle logic
+const DAILY_RANDOMIZATION_START_DATE = '2026-12-30';
+
+const DAILY_RANDOMIZATION_START_INDEX = moment
+  .utc(DAILY_RANDOMIZATION_START_DATE, 'YYYY-MM-DD', true)
+  .diff(moment.utc([2024, 7, 14]), 'days');
+
+const dailySelectionCache = new Map<string, string>();
+let dailyCacheIndex: number | undefined;
+
+function getDailyWordForIndex(
+  wordPack: string,
+  dayIndex: number,
+): string {
+  const pack = wordPacks[wordPack];
+
+  // Preserve the original Daily schedule before cutover.
+  if (dayIndex < DAILY_RANDOMIZATION_START_INDEX) {
+    const dailyList = pack.DAILY_WORD_LIST;
+
+    if (!dailyList.length) return '';
+
+    return (
+      dailyList[dayIndex % dailyList.length] || ''
+    ).toUpperCase();
+  }
+
+  const cacheKey = wordPack + ':' + dayIndex;
+  const cachedWord = dailySelectionCache.get(cacheKey);
+
+  if (cachedWord !== undefined) return cachedWord;
+
+  const selectedWord = selectDailySolution(
+    wordPack,
+    dayIndex,
+    pack.WORD_LIST,
+  );
+
+  dailySelectionCache.set(cacheKey, selectedWord);
+
+  return selectedWord;
+}
+
 async function getTodaysWord(wordPack: string) {
   const todaysIndex = getDaysSinceStart();
-  const dailyWordList = wordPacks[wordPack].DAILY_WORD_LIST;
-  
-  // Use modulo to wrap around if index exceeds array length
-  const wrappedIndex = todaysIndex % dailyWordList.length;
-  const todaysWord = dailyWordList[wrappedIndex];
-  
-  const yesterdaysIndex = (todaysIndex - 1) % dailyWordList.length;
-  const yesterdaysWord = dailyWordList[yesterdaysIndex] || '';
+
+  // Keep only the current day's lookup cache.
+  if (dailyCacheIndex !== todaysIndex) {
+    dailySelectionCache.clear();
+    dailyCacheIndex = todaysIndex;
+  }
 
   return changeKeys.camelCase(
     {
       wordPack,
       todaysIndex,
-      todaysWord: todaysWord ? todaysWord.toUpperCase() : '',
+      todaysWord: getDailyWordForIndex(wordPack, todaysIndex),
       yesterdaysIndex: todaysIndex - 1,
-      yesterdaysWord: yesterdaysWord ? yesterdaysWord.toUpperCase() : '',
+      yesterdaysWord: getDailyWordForIndex(wordPack, todaysIndex - 1),
     },
     10,
   );
