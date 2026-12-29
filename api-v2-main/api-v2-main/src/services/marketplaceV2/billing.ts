@@ -317,6 +317,39 @@ export async function createItemCheckoutSession(
     return { error: 'This item is not available for card purchase' };
   }
 
+  // Duel has an independent database launch gate and must not charge existing owners.
+  // Keep this scoped to Duel so existing marketplace products are unaffected.
+  if (catalogItem.entitlementKey === 'GAME:WORDRAMA_DUEL') {
+    const { data: duelItem, error: duelItemError } = await db
+      .from('_items')
+      .select('discontinued, purchasable_with_money, purchasable_with_coins')
+      .eq('id', itemId)
+      .maybeSingle();
+
+    if (duelItemError || !duelItem || duelItem.discontinued ||
+        duelItem.purchasable_with_money !== true ||
+        duelItem.purchasable_with_coins !== false) {
+      return { error: 'Wordrama Duel is not available for purchase yet' };
+    }
+
+    let activeEntitlements;
+    try {
+      activeEntitlements = await getPlayerEntitlements(playerId);
+    } catch (error) {
+      console.error('Unable to verify Duel ownership before checkout', error);
+      return { error: 'Unable to verify Duel ownership. Please retry.' };
+    }
+
+    if (activeEntitlements.some((item: any) =>
+      item.entitlement_key === 'GAME:WORDRAMA_DUEL' &&
+      item.status === 'ACTIVE' && !item.revoked_at &&
+      (!item.starts_at || new Date(item.starts_at).getTime() <= Date.now()) &&
+      (!item.expires_at || new Date(item.expires_at).getTime() > Date.now())
+    )) {
+      return { error: 'Wordrama Duel is already included in your account' };
+    }
+  }
+
   // Holiday collection: enforce Stripe-only availability
   // and staging restrictions without changing existing items.
   const isHolidayProduct =

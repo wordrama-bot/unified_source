@@ -1,8 +1,7 @@
 import type { CatalogItem } from '../../types/marketplaceV2'
 
 export const CATALOG: CatalogItem[] = [
-  // Staged game unlock. Purchases remain disabled until the game launch,
-  // Stripe price, and backing _items marketplace row are configured.
+  // Stripe-only lifetime game unlock. Database activation is a separate launch gate.
   {
     catalogItemId: 'd36d1bb0-facd-4d57-a5e1-8bde2e19d68f',
     sku: 'GAME-WORDRAMA-DUEL',
@@ -14,7 +13,7 @@ export const CATALOG: CatalogItem[] = [
     entitlementKey: 'GAME:WORDRAMA_DUEL',
     entitlementType: 'FEATURE',
     isPurchasable: false,
-    isStripePurchasable: false,
+    isStripePurchasable: true,
   },
   {
     catalogItemId: 'f8436a71-8395-4cb1-9235-5a0d06d32f01',
