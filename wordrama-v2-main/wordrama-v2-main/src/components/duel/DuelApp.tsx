@@ -19,7 +19,7 @@ import '@/components/wordle/index.css';
 import './duelLayout.css';
 import { WinCelebration } from '@/components/wordle/components/celebrations/WinCelebration';
 import { REVEAL_TIME_MS } from '@/components/wordle/constants/settings';
-import { createDuelMatch, getDuelFeedback, submitDuelGuess, updateDuelDraft, type DuelMatch, type DuelSide, MAX_DUEL_GUESSES } from './duelEngine';
+import { createDuelMatch, getDuelFeedback, getTieGuessesRemaining, submitDuelGuess, updateDuelDraft, type DuelMatch, type DuelSide, MAX_DUEL_GUESSES } from './duelEngine';
 
 const DUEL_ENTITLEMENT = 'GAME:WORDRAMA_DUEL';
 const PACK = 'FIVE_LETTER';
@@ -43,13 +43,14 @@ function validCreator(subscription: any) {
     (!subscription.currentPeriodEnd || new Date(subscription.currentPeriodEnd).getTime() > Date.now());
 }
 
-function DuelBoard({ match, side, selected, select, theme, revealing }: {
+function DuelBoard({ match, side, selected, select, theme, revealing, showResult }: {
   match: DuelMatch;
   side: DuelSide;
   selected: boolean;
   select: () => void;
   theme: ReturnType<typeof getAppearanceTheme>;
   revealing: { side: DuelSide; row: number } | null;
+  showResult: boolean;
 }) {
   const player = match.players[side];
   const rows = Array.from({ length: MAX_DUEL_GUESSES }, (_, i) => {
@@ -58,7 +59,7 @@ function DuelBoard({ match, side, selected, select, theme, revealing }: {
     return { word: '', completed: false };
   });
   return (
-    <button type="button" onClick={(event) => { select(); event.currentTarget.blur(); }} aria-label={`${player.name} board${selected ? ', selected' : ''}${player.status === 'won' ? ', solved' : player.status === 'lost' ? ', out' : ''}`} aria-pressed={selected} className={`duel-board-panel min-w-0 max-w-full rounded-lg border-2 p-1 text-left transition-colors ${selected ? 'border-yellow-400 ring-2 ring-yellow-400/40' : 'border-transparent'} ${theme.app.panel}`}>
+    <button type="button" onClick={(event) => { select(); event.currentTarget.blur(); }} aria-label={`${player.name} board${selected ? ', selected' : ''}${player.status === 'won' ? ', solved' : player.status === 'lost' ? ', out' : ''}`} aria-pressed={selected} className={`duel-board-panel relative min-w-0 max-w-full rounded-lg border-2 p-1 text-left transition-colors ${selected ? 'border-yellow-400 ring-2 ring-yellow-400/40' : 'border-transparent'} ${theme.app.panel}`}>
       <div className="mb-1 px-1 text-center">
         <div className="truncate font-bold text-base sm:text-xl">{player.name}</div>
       </div>
@@ -85,6 +86,18 @@ function DuelBoard({ match, side, selected, select, theme, revealing }: {
           </div>;
         })}
       </div>
+      {showResult && <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 w-max max-w-[calc(100%-0.5rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-white/30 bg-slate-950/95 px-2 py-3 text-white shadow-2xl sm:px-3" aria-label={`${player.name} answer ${match.answers[side]}`}>
+        <div className="space-y-2 text-center">
+          <div className="text-xs font-bold uppercase tracking-widest text-yellow-300 sm:text-sm">
+            {match.tied ? 'Tie' : match.winner === side ? 'Winner!' : match.winner === null ? 'Draw' : 'Round Over'}
+          </div>
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-white/80 sm:text-xs">Answer</div>
+          <div className="flex justify-center gap-0.5 sm:gap-1" aria-hidden="true">
+            {match.answers[side].split('').map((letter, i) => <span key={i} className="flex aspect-square w-[clamp(18px,3.6vw,48px)] items-center justify-center rounded border border-green-400 bg-green-700 text-base font-extrabold sm:text-xl">{letter}</span>)}
+          </div>
+          <div className="text-xs font-semibold sm:text-sm">{player.name}</div>
+        </div>
+      </div>}
     </button>
   );
 }
@@ -148,13 +161,22 @@ export default function DuelApp() {
     return () => window.clearTimeout(timer);
   }, [revealing]);
   const [confettiEnabled, setConfettiEnabled] = useState(true);
+  const [allowTies, setAllowTies] = useState(false);
+  const [showResults, setShowResults] = useState(true);
 
   // Duel-only presentation preference; the regular Wordrama celebration setting is unchanged.
   useEffect(() => {
     try {
       setConfettiEnabled(window.localStorage.getItem('wordrama-duel-confetti-enabled') !== 'false');
-    } catch { /* Browser storage may be unavailable; default to enabled. */ }
+      setAllowTies(window.localStorage.getItem('wordrama-duel-allow-ties') === 'true');
+    } catch { /* Browser storage may be unavailable; keep defaults. */ }
   }, []);
+
+  const toggleTies = (enabled: boolean) => {
+    setAllowTies(enabled);
+    try { window.localStorage.setItem('wordrama-duel-allow-ties', String(enabled)); }
+    catch { /* Keep in-memory setting when storage is unavailable. */ }
+  };
 
   const toggleConfetti = (enabled: boolean) => {
     setConfettiEnabled(enabled);
@@ -208,6 +230,7 @@ export default function DuelApp() {
       cleanedNames[1] === previous.players[1].name ? previous.wins[1] : 0,
     ] : [0, 0];
     setMatch(createDuelMatch(answers, cleanedNames, previous ? previous.round + 1 : 1, wins));
+    setShowResults(true);
     setNextNames(cleanedNames);
     setNames(cleanedNames);
     setRosterOpen(false);
@@ -227,19 +250,25 @@ export default function DuelApp() {
   };
   const submit = () => {
     if (!match) return;
-    const { match: next, error } = submitDuelGuess(match, match.activeSide, allowed);
+    const { match: next, error } = submitDuelGuess(match, match.activeSide, allowed, { allowTies });
     if (error) { setMessage(error); return; }
     setMatch(next);
     setRevealing({ side: match.activeSide, row: match.players[match.activeSide].guesses.length });
     if (next.finished) {
+      setShowResults(true);
       if (next.winner !== null) {
         setMessage(`${next.players[next.winner].name} wins Round ${next.round}!`);
         setCelebrate(true);
         if (ui?.gameSoundEnabled ?? true) soundWin();
+      } else if (next.tied) {
+        setMessage(`It's a tie! Both players solved in ${next.players[0].guesses.length} guesses.`);
       } else {
         setMessage('Draw! Neither player solved their word.');
         if (ui?.gameSoundEnabled ?? true) soundLose();
       }
+    } else if (next.pendingTie) {
+      const remaining = getTieGuessesRemaining(next);
+      setMessage(`${next.players[0].name} solved! ${next.players[1].name} has ${remaining} ${remaining === 1 ? 'guess' : 'guesses'} left to tie.`);
     } else setMessage(`${next.players[match.activeSide].name}'s guess recorded. Select a board to continue.`);
   };
   const typeKey = (key: string) => {
@@ -415,35 +444,37 @@ export default function DuelApp() {
           <div className="text-center text-lg font-extrabold leading-tight sm:text-2xl" aria-label={`Score: ${match.players[0].name} ${match.wins[0]}, ${match.players[1].name} ${match.wins[1]}`}>
             <span>{match.players[0].name}</span> <span className="whitespace-nowrap">{match.wins[0]} – {match.wins[1]}</span> <span>{match.players[1].name}</span>
           </div>
-          <Button type="button" className={`justify-self-end ${themeButtonClass}`} onClick={() => configureNextRound(match)}>New round</Button>
+          <div className="relative z-20 flex flex-wrap items-center justify-end gap-2 justify-self-end">
+            {match.finished && <Button type="button" variant="default" className={themeButtonClass} onClick={() => setShowResults(value => !value)}>{showResults ? 'Hide answers' : 'Show answers'}</Button>}
+            <Button type="button" className={themeButtonClass} onClick={() => configureNextRound(match)}>{match.finished ? 'Next round' : 'New round'}</Button>
+          </div>
         </div>
         {/* Only broadcast centers boards in the remaining viewport height.
             Normal mode keeps boards in document flow so zoom can scroll cleanly. */}
         <div className={`duel-board-stage relative mx-auto w-full max-w-[840px] ${broadcast ? 'min-h-0 flex-1' : 'shrink-0'}`}>
           <div className={`${broadcast ? 'absolute inset-0 items-center' : 'relative items-start'} grid grid-cols-2 justify-items-center gap-1 sm:gap-3`}>
-            <DuelBoard match={match} side={0} selected={match.activeSide === 0} select={() => { if (!match.finished) setMatch({ ...match, activeSide: 0 }); }} theme={theme} revealing={revealing}/>
-            <DuelBoard match={match} side={1} selected={match.activeSide === 1} select={() => { if (!match.finished) setMatch({ ...match, activeSide: 1 }); }} theme={theme} revealing={revealing}/>
+            <DuelBoard match={match} side={0} selected={match.activeSide === 0} select={() => { if (!match.finished && !match.pendingTie) setMatch({ ...match, activeSide: 0 }); }} theme={theme} revealing={revealing} showResult={match.finished && showResults && !revealing}/>
+            <DuelBoard match={match} side={1} selected={match.activeSide === 1} select={() => { if (!match.finished) setMatch({ ...match, activeSide: 1 }); }} theme={theme} revealing={revealing} showResult={match.finished && showResults && !revealing}/>
           </div>
         </div>
         {/* Reserve the same height in broadcast view to keep the boards steady,
             but hide routine prompts and guess acknowledgements. Final results
             stay visible so viewers can see who won. */}
-        <div role="status" aria-live="polite" className={`min-h-5 text-center text-xs font-semibold sm:text-sm ${broadcast && !match.finished ? 'invisible' : ''}`}>{message}</div>
-        {match.finished && <div className="flex flex-wrap items-center justify-center gap-2 text-center text-sm">
-          <span>Answers: <strong>{match.players[0].name} — {match.answers[0]}</strong> · <strong>{match.players[1].name} — {match.answers[1]}</strong></span>
-          <Button type="button" className={themeButtonClass} onClick={() => configureNextRound(match)}>Next round / Players</Button>
-        </div>}
+        {/* Reserve the original controls' height to avoid shifting the boards or keyboard. */}
+        <div className="min-h-10" aria-hidden="true" />
       </>}
       {message && !match && <p role="status" className="text-center">{message}</p>}
 
-    {match && !match.finished && <section className="w-full shrink-0 px-1 pt-1 sm:px-2">
+    {match && <section className={`w-full shrink-0 px-1 pt-1 sm:px-2 ${match.finished ? 'pointer-events-none' : ''}`} aria-disabled={match.finished}>
       <div className="mx-auto w-full max-w-[1200px] space-y-1">
-        <div className="text-center text-sm font-semibold" aria-live="polite">
-          Typing for {match.players[match.activeSide].name}
+        <div className="min-h-5 text-center text-sm font-semibold" role="status" aria-live="polite">
+          {(match.finished || match.pendingTie || (message && /^(Word not|Fill all|This board)/.test(message)))
+            ? message
+            : `Typing for ${match.players[match.activeSide].name}`}
         </div>
         {/* No width overrides: this is the same keyboard layout and sizing
             Wordrama uses for its standard single-player game. */}
-        <div className="mx-auto w-full max-w-[760px]">
+        <div className={`mx-auto w-full max-w-[760px] ${match.finished ? 'opacity-70' : ''}`}>
           <Keyboard
             onChar={(letter) => typeKey(letter)}
             onDelete={() => typeKey('BACKSPACE')}
@@ -495,6 +526,15 @@ export default function DuelApp() {
           </Select>
           <Link href="/marketplace/themes" className="inline-block text-sm font-semibold underline underline-offset-4">Explore premium themes</Link>
         </div>
+        <label className="flex items-center justify-between gap-3 text-sm font-semibold">
+          Allow Ties (Player 2 can match Player 1's guess count)
+          <Switch checked={allowTies} disabled={!!match && !match.finished && match.players.some(player => player.guesses.length > 0)} onCheckedChange={toggleTies} className={themeSwitchClass} />
+        </label>
+        <p className="text-xs opacity-75">
+          {match && !match.finished && match.players.some(player => player.guesses.length > 0)
+            ? 'This rule is locked until the round ends.'
+            : 'You can change this rule before the first guess of a round or after a round ends.'}
+        </p>
         <label className="flex items-center justify-between gap-3 text-sm font-semibold">
           Allow blank spaces while drafting
           <Switch checked={ui?.allowBlankSpaces ?? false} onCheckedChange={checked => dispatch(setWordleGameUiState({ allowBlankSpaces: checked }))} className={themeSwitchClass} />
