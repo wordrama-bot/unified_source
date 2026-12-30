@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Settings as SettingsIcon, Info } from 'lucide-react';
@@ -20,7 +20,7 @@ import '@/components/wordle/index.css';
 import './duelLayout.css';
 import { WinCelebration } from '@/components/wordle/components/celebrations/WinCelebration';
 import { REVEAL_TIME_MS } from '@/components/wordle/constants/settings';
-import { createDuelMatch, getDuelFeedback, getTieGuessesRemaining, submitDuelGuess, updateDuelDraft, type DuelMatch, type DuelSide, MAX_DUEL_GUESSES } from './duelEngine';
+import { createDuelMatch, getDuelFeedback, getTieGuessesRemaining, submitDuelGuess, timeoutDuelGuess, updateDuelDraft, type DuelMatch, type DuelSide, MAX_DUEL_GUESSES } from './duelEngine';
 import { createDuelRoster, enqueueDuelPlayer, removeQueuedDuelPlayer, moveQueuedDuelPlayer, previewNextDuelLineup, settleDuelRound, confirmDuelLineup, availableNextDuelPlayers, type DuelRoster } from './duelQueue';
 
 /** Hover on desktop; tap or keyboard focus to toggle on touch/mobile. */
@@ -64,7 +64,7 @@ function validCreator(subscription: any) {
     (!subscription.currentPeriodEnd || new Date(subscription.currentPeriodEnd).getTime() > Date.now());
 }
 
-function DuelBoard({ match, side, selected, select, theme, revealing, showResult }: {
+function DuelBoard({ match, side, selected, select, theme, revealing, showResult, timerActive, timerSeconds }: {
   match: DuelMatch;
   side: DuelSide;
   selected: boolean;
@@ -72,6 +72,8 @@ function DuelBoard({ match, side, selected, select, theme, revealing, showResult
   theme: ReturnType<typeof getAppearanceTheme>;
   revealing: { side: DuelSide; row: number } | null;
   showResult: boolean;
+  timerActive: boolean;
+  timerSeconds: number;
 }) {
   const player = match.players[side];
   const rows = Array.from({ length: MAX_DUEL_GUESSES }, (_, i) => {
@@ -82,7 +84,11 @@ function DuelBoard({ match, side, selected, select, theme, revealing, showResult
   return (
     <button type="button" onClick={(event) => { select(); event.currentTarget.blur(); }} aria-label={`${player.name} board${selected ? ', selected' : ''}${player.status === 'won' ? ', solved' : player.status === 'lost' ? ', out' : ''}`} aria-pressed={selected} className={`duel-board-panel relative min-w-0 max-w-full rounded-lg border-2 p-1 text-left transition-colors ${selected ? 'border-yellow-400 ring-2 ring-yellow-400/40' : 'border-transparent'} ${theme.app.panel}`}>
       <div className="mb-1 px-1 text-center">
-        <div className="truncate font-bold text-base sm:text-xl">{player.name}</div>
+        <div className="flex min-w-0 items-center justify-center gap-2 font-bold text-base sm:text-xl">
+          {side === 0 && timerActive && <span aria-label={`Time remaining for ${player.name}: ${timerSeconds} seconds`} className={`shrink-0 rounded-md border px-1.5 py-0.5 text-xs font-bold tabular-nums sm:text-sm ${timerSeconds <= 10 ? 'border-red-400 bg-red-950/80 text-red-200' : 'border-yellow-400/70 bg-slate-900/85 text-yellow-200'}`}>⏱ {timerSeconds}s</span>}
+          <span className="min-w-0 truncate">{player.name}</span>
+          {side === 1 && timerActive && <span aria-label={`Time remaining for ${player.name}: ${timerSeconds} seconds`} className={`shrink-0 rounded-md border px-1.5 py-0.5 text-xs font-bold tabular-nums sm:text-sm ${timerSeconds <= 10 ? 'border-red-400 bg-red-950/80 text-red-200' : 'border-yellow-400/70 bg-slate-900/85 text-yellow-200'}`}>⏱ {timerSeconds}s</span>}
+        </div>
       </div>
       <div className="duel-board-rows flex flex-col items-center">
         {rows.map((row, i) => {
@@ -189,6 +195,16 @@ export default function DuelApp() {
   const [confettiEnabled, setConfettiEnabled] = useState(true);
   const [allowTies, setAllowTies] = useState(false);
   const [showResults, setShowResults] = useState(true);
+  const [timerEnabled, setTimerEnabled] = useState(false);
+  const [timerDuration, setTimerDuration] = useState(90);
+  const [timerPreset, setTimerPreset] = useState('90');
+  const [timerPaused, setTimerPaused] = useState(false);
+  const [timerVisible, setTimerVisible] = useState(90);
+  const remainingRef = useRef<[number, number]>([90, 90]);
+  const matchRef = useRef<DuelMatch | null>(null);
+  matchRef.current = match;
+  const timeoutRef = useRef<() => void>(() => {});
+  const [tabVisible, setTabVisible] = useState(true);
 
   // Duel-only presentation preference; the regular Wordrama celebration setting is unchanged.
   useEffect(() => {
@@ -196,6 +212,13 @@ export default function DuelApp() {
       setConfettiEnabled(window.localStorage.getItem('wordrama-duel-confetti-enabled') !== 'false');
       setAllowTies(window.localStorage.getItem('wordrama-duel-allow-ties') === 'true');
       setKingOfTheHill(window.localStorage.getItem('wordrama-duel-king-of-the-hill') === 'true');
+      const stored = Number(window.localStorage.getItem('wordrama-duel-timer-seconds'));
+      const duration = Number.isInteger(stored) && stored >= 10 && stored <= 300 ? stored : 90;
+      setTimerDuration(duration);
+      setTimerPreset([60, 90, 120].includes(duration) ? String(duration) : 'custom');
+      remainingRef.current = [duration, duration];
+      setTimerVisible(duration);
+      setTimerEnabled(window.localStorage.getItem('wordrama-duel-timer-enabled') === 'true');
     } catch { /* Browser storage may be unavailable; keep defaults. */ }
   }, []);
 
@@ -210,6 +233,34 @@ export default function DuelApp() {
     try { window.localStorage.setItem('wordrama-duel-allow-ties', String(enabled)); }
     catch { /* Keep in-memory setting when storage is unavailable. */ }
   };
+
+  // Timer rules lock once a guess is recorded, just like tie rules.
+  const timerLocked = !!match && !match.finished && match.players.some(p => p.guesses.length > 0);
+  const changeTimerEnabled = (enabled: boolean) => {
+    if (timerLocked) return;
+    setTimerEnabled(enabled);
+    setTimerPaused(false);
+    remainingRef.current = [timerDuration, timerDuration];
+    setTimerVisible(timerDuration);
+    try { window.localStorage.setItem('wordrama-duel-timer-enabled', String(enabled)); } catch {}
+  };
+  const changeTimerDuration = (seconds: number) => {
+    if (timerLocked || !Number.isInteger(seconds) || seconds < 10 || seconds > 300) return;
+    setTimerDuration(seconds);
+    remainingRef.current = [seconds, seconds];
+    setTimerVisible(seconds);
+    try { window.localStorage.setItem('wordrama-duel-timer-seconds', String(seconds)); } catch {}
+  };
+  const resetTimer = () => {
+    remainingRef.current = [timerDuration, timerDuration];
+    setTimerVisible(timerDuration);
+    setTimerPaused(false);
+  };
+  useEffect(() => {
+    const onVisibility = () => setTabVisible(document.visibilityState === 'visible');
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
 
   const toggleConfetti = (enabled: boolean) => {
     setConfettiEnabled(enabled);
@@ -258,6 +309,7 @@ export default function DuelApp() {
     const clean: [string, string] = [names[0].trim() || 'Player 1', names[1].trim() || 'Player 2'];
     setDuelRoster(createDuelRoster(clean));
     setMatch(createDuelMatch(answers, clean));
+    resetTimer();
     setRosterOpen(false);
     setShowResults(true);
     setCelebrate(false);
@@ -291,12 +343,13 @@ export default function DuelApp() {
       setMessage('A waiting challenger must be selected before returning a losing player.');
       return;
     }
-    const next = confirmDuelLineup(duelRoster, nextLineupIds);
+    const next = confirmDuelLineup(duelRoster, nextLineupIds, kingOfTheHill);
     if (next === duelRoster) { setMessage('Select two different, available players.'); return; }
     const answers = pickAnswers(wordList, match.answers);
     if (!answers) { setMessage('At least two five-letter solutions are required.'); return; }
     setDuelRoster(next);
     setMatch(createDuelMatch(answers, [next.active[0].name, next.active[1].name], next.round, [next.active[0].wins, next.active[1].wins]));
+    resetTimer();
     setNames([next.active[0].name, next.active[1].name]);
     setRosterOpen(false);
     setShowResults(true);
@@ -314,6 +367,8 @@ export default function DuelApp() {
     if (!match || match.finished || queueOpen || rosterOpen || settingsOpen) return;
     const { match: next, error } = submitDuelGuess(match, match.activeSide, allowed, { allowTies });
     if (error) { setMessage(error); return; }
+    remainingRef.current[match.activeSide] = timerDuration;
+    setTimerVisible(remainingRef.current[next.activeSide]);
     setMatch(next);
     if (next.finished) {
       setDuelRoster(prev => prev ? settleDuelRound(prev, { winner: next.winner, tied: next.tied, finished: true }, kingOfTheHill) : prev);
@@ -336,6 +391,64 @@ export default function DuelApp() {
       setMessage(`${next.players[0].name} solved! ${next.players[1].name} has ${remaining} ${remaining === 1 ? 'guess' : 'guesses'} left to tie.`);
     } else setMessage(`${next.players[match.activeSide].name}'s guess recorded. Select a board to continue.`);
   };
+  // Keep a current callback without restarting the interval for each typed key.
+  timeoutRef.current = () => {
+    const current = matchRef.current;
+    if (!current || current.finished) return;
+    const side = current.activeSide;
+    const next = timeoutDuelGuess(current, side, { allowTies });
+    if (next === current) return;
+    remainingRef.current[side] = timerDuration;
+    setTimerVisible(remainingRef.current[next.activeSide]);
+    setMatch(next);
+    setRevealing({ side, row: current.players[side].guesses.length });
+    if (next.finished) {
+      setDuelRoster(prev => prev ? settleDuelRound(prev, { winner: next.winner, tied: next.tied, finished: true }, kingOfTheHill) : prev);
+      setShowResults(true);
+      if (next.winner !== null) {
+        setMessage(`${next.players[next.winner].name} wins Round ${next.round}!`);
+        setCelebrate(true);
+        if (ui?.gameSoundEnabled ?? true) soundWin();
+      } else if (next.tied) {
+        setMessage(`It's a tie! Both players solved in ${next.players[0].guesses.length} guesses.`);
+      } else {
+        setMessage('Draw! Neither player solved their word.');
+        if (ui?.gameSoundEnabled ?? true) soundLose();
+      }
+    } else if (next.pendingTie) {
+      const remaining = getTieGuessesRemaining(next);
+      setMessage(`${next.players[0].name} solved! ${next.players[1].name} has ${remaining} ${remaining === 1 ? 'guess' : 'guesses'} left to tie.`);
+    } else {
+      setMessage(`${current.players[side].name} timed out — one attempt consumed.`);
+    }
+  };
+
+  // Preserve each player's remaining time across board switches.
+  // Host dialogs and hidden browser tabs pause the timer rather than penalizing viewers.
+  useEffect(() => {
+    const current = matchRef.current;
+    const side = current?.activeSide ?? 0;
+    setTimerVisible(remainingRef.current[side]);
+    if (!timerEnabled || !current || current.finished || timerPaused ||
+        settingsOpen || queueOpen || rosterOpen || !tabVisible ||
+        current.players[side].status !== 'playing') return;
+    let previous = Date.now();
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      const elapsed = (now - previous) / 1000;
+      previous = now;
+      const latest = matchRef.current;
+      if (!latest || latest.finished || latest.activeSide !== side) return;
+      remainingRef.current[side] = Math.max(0, remainingRef.current[side] - elapsed);
+      setTimerVisible(remainingRef.current[side]);
+      if (remainingRef.current[side] <= 0) {
+        window.clearInterval(id);
+        timeoutRef.current();
+      }
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [timerEnabled, match?.round, match?.activeSide, match?.finished, timerPaused, settingsOpen, queueOpen, rosterOpen, tabVisible]);
+
   const typeKey = (key: string) => {
     if (!match || match.finished || queueOpen || rosterOpen || settingsOpen) return;
     const draft = match.players[match.activeSide].draft;
@@ -490,9 +603,23 @@ export default function DuelApp() {
           {!broadcast && <Button asChild variant="default" className={themeButtonClass}><Link href="/games">Games</Link></Button>}
         </div>
       </div>
-      <div className="flex flex-col items-center justify-center gap-0.5 py-1" aria-label="Wordrama game branding">
-        <Image src={themeLogo} alt={`${theme.meta.name} Wordrama logo`} width={360} height={105} priority unoptimized className="h-auto max-h-[70px] w-auto max-w-[min(78vw,370px)] object-contain sm:max-h-[86px] sm:max-w-[420px]" />
-        <span className="text-xs font-bold uppercase tracking-[0.24em] opacity-80">DUEL</span>
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] items-start gap-2 py-1">
+        <div className="min-w-0 pt-12 text-base font-semibold sm:pt-14 sm:text-lg">
+          {match && <div className="flex flex-wrap items-center gap-1">
+            <span>Round {match.round}</span>
+            {timerEnabled && !match.finished && <button type="button" className="rounded border border-current/40 px-1.5 py-0.5 text-xs" onClick={() => setTimerPaused(value => !value)} aria-label={timerPaused ? 'Resume guess timer' : 'Pause guess timer'} title={timerPaused ? 'Resume guess timer' : 'Pause guess timer'}>{timerPaused ? '▶ Resume' : 'Ⅱ Pause'}</button>}
+          </div>}
+        </div>
+        <div className="flex min-w-0 flex-col items-center justify-center gap-0.5" aria-label="Wordrama game branding">
+          <Image src={themeLogo} alt={`${theme.meta.name} Wordrama logo`} width={420} height={125} priority unoptimized className="h-auto max-h-[85px] w-auto max-w-full object-contain sm:max-h-[108px]" />
+          <span className="text-sm font-extrabold uppercase tracking-[0.24em] opacity-90 sm:text-base">DUEL</span>
+        </div>
+        <div className="min-w-0 justify-self-end pt-12 text-right text-sm font-semibold sm:pt-14 sm:text-base" aria-label="Upcoming players">
+          {match && duelRoster && duelRoster.queue.length > 0 && <>
+            <div className="font-extrabold uppercase tracking-wide text-yellow-300">Queue</div>
+            {duelRoster.queue.slice(0, 3).map((entry, index) => <div key={entry.id} className="truncate" title={entry.name}>{index + 1}. {entry.name}</div>)}
+          </>}
+        </div>
       </div>
       {!match ? <section className={`mx-auto w-full max-w-2xl rounded-xl border p-5 space-y-4 ${theme.app.panel}`}>
         <h2 className="text-xl font-bold">Start a Duel</h2>
@@ -506,7 +633,7 @@ export default function DuelApp() {
         {packError && <p role="alert">Unable to load the Wordrama dictionary.</p>}
       </section> : <>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 py-1">
-          <span className="text-sm font-semibold sm:text-base">Round {match.round}</span>
+          <span aria-hidden="true" />
           <div className="text-center text-lg font-extrabold leading-tight sm:text-2xl">
             {kingOfTheHill && duelRoster ? (
               // The champion remains in Player 1 until the host confirms the next lineup.
@@ -515,7 +642,7 @@ export default function DuelApp() {
                 const champion = duelRoster.active[match.finished && match.winner === 1 ? 1 : 0];
                 return champion.consecutiveWins > 0 ? (
                   <div aria-label={`${champion.name}, defending champion, ${champion.consecutiveWins} consecutive wins`}>
-                    <div>👑 {champion.name}</div>
+                    <div className="flex items-center justify-center gap-2"><span className="relative -top-[2px] inline-flex items-center leading-none" aria-hidden="true">👑</span><span>{champion.name}</span></div>
                     <div className="text-sm font-semibold text-yellow-300 sm:text-base">
                       {champion.consecutiveWins} Consecutive {champion.consecutiveWins === 1 ? 'Win' : 'Wins'}
                     </div>
@@ -539,24 +666,24 @@ export default function DuelApp() {
         </div>
         {/* Only broadcast centers boards in the remaining viewport height.
             Normal mode keeps boards in document flow so zoom can scroll cleanly. */}
-        <div className={`duel-board-stage relative mx-auto w-full max-w-[840px] ${broadcast ? 'min-h-0 flex-1' : 'shrink-0'}`}>
+        <div className={`duel-board-stage relative mx-auto w-full max-w-[840px] ${broadcast ? 'duel-broadcast-stage min-h-0 flex-1' : 'shrink-0'}`}>
           <div className={`${broadcast ? 'absolute inset-0 items-center' : 'relative items-start'} grid grid-cols-2 justify-items-center gap-1 sm:gap-3`}>
-            <DuelBoard match={match} side={0} selected={match.activeSide === 0} select={() => { if (!match.finished && !match.pendingTie) setMatch({ ...match, activeSide: 0 }); }} theme={theme} revealing={revealing} showResult={match.finished && showResults && !revealing}/>
-            <DuelBoard match={match} side={1} selected={match.activeSide === 1} select={() => { if (!match.finished) setMatch({ ...match, activeSide: 1 }); }} theme={theme} revealing={revealing} showResult={match.finished && showResults && !revealing}/>
+            <DuelBoard match={match} side={0} selected={match.activeSide === 0} select={() => { if (!match.finished && !match.pendingTie && match.players[0].status === 'playing') setMatch({ ...match, activeSide: 0 }); }} theme={theme} revealing={revealing} showResult={match.finished && showResults && !revealing} timerActive={timerEnabled && !match.finished && match.activeSide === 0} timerSeconds={Math.ceil(timerVisible)}/>
+            <DuelBoard match={match} side={1} selected={match.activeSide === 1} select={() => { if (!match.finished && match.players[1].status === 'playing') setMatch({ ...match, activeSide: 1 }); }} theme={theme} revealing={revealing} showResult={match.finished && showResults && !revealing} timerActive={timerEnabled && !match.finished && match.activeSide === 1} timerSeconds={Math.ceil(timerVisible)}/>
           </div>
         </div>
         {/* Reserve the same height in broadcast view to keep the boards steady,
             but hide routine prompts and guess acknowledgements. Final results
             stay visible so viewers can see who won. */}
         {/* Reserve the original controls' height to avoid shifting the boards or keyboard. */}
-        <div className="min-h-10" aria-hidden="true" />
+        <div className={broadcast ? "h-2 shrink-0" : "min-h-10"} aria-hidden="true" />
       </>}
       {message && !match && <p role="status" className="text-center">{message}</p>}
 
     {match && <section className={`w-full shrink-0 px-1 pt-1 sm:px-2 ${match.finished ? 'pointer-events-none' : ''}`} aria-disabled={match.finished}>
       <div className="mx-auto w-full max-w-[1200px] space-y-1">
         <div className="min-h-5 text-center text-sm font-semibold" role="status" aria-live="polite">
-          {(match.finished || match.pendingTie || (message && /^(Word not|Fill all|This board)/.test(message)))
+          {(match.finished || match.pendingTie || (message && (/^(Word not|Fill all|This board)/.test(message) || message.includes('timed out'))))
             ? message
             : `Typing for ${match.players[match.activeSide].name}`}
         </div>
@@ -581,7 +708,7 @@ export default function DuelApp() {
     {queueOpen && duelRoster && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-3" onMouseDown={e => { if (e.target === e.currentTarget) setQueueOpen(false); }}>
       <section role="dialog" aria-modal="true" aria-label="Player queue" className={`w-full max-w-lg max-h-[90dvh] overflow-y-auto space-y-3 rounded-xl border p-4 shadow-2xl ${theme.app.panel}`}>
         <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-bold">Player Queue</h2><Button type="button" variant="default" onClick={() => setQueueOpen(false)}>Close</Button></div>
-        <p className="text-sm opacity-80">Add challengers and change their order. Queue order is used when King of the Hill is on; in normal mode the host can still select anyone for the next match.</p>
+        <p className="text-sm opacity-80">Add challengers, reorder, or remove them here. In standard Duel, replaced competitors return to the bottom of the queue only when the host confirms a new lineup. In King of the Hill, eliminated players must be re-added.</p>
         <form onSubmit={e => { e.preventDefault(); addToQueue(queueDraft); }} className="flex gap-2">
           <input aria-label="New queued player" className="min-w-0 flex-1 rounded border bg-transparent p-2" maxLength={28} placeholder="New player name" value={queueDraft} onChange={e => setQueueDraft(e.target.value)} />
           <Button type="submit" className={themeButtonClass} disabled={!queueDraft.trim()}>Add player</Button>
@@ -604,7 +731,7 @@ export default function DuelApp() {
         {([0, 1] as const).map(index => <label key={index} className="block space-y-1 text-sm font-semibold">
           Player {index + 1}
           <select className="w-full rounded border bg-slate-900 p-2 text-white" value={nextLineupIds[index]} onChange={e => setNextLineupIds(old => old ? old.map((value, i) => i === index ? e.target.value : value) as [string, string] : old)}>
-            {availableNextDuelPlayers(duelRoster, kingOfTheHill).map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {entry.wins} wins · #{entry.id.slice(5)}</option>)}
+            {availableNextDuelPlayers(duelRoster, kingOfTheHill).map(entry => <option key={entry.id} value={entry.id}>{entry.name} · {entry.wins} wins · #{entry.id.slice(5)}</option>)}
           </select>
         </label>)}
         {nextLineupIds[0] === nextLineupIds[1] && <p role="alert" className="text-sm text-yellow-300">Select two different competitors.</p>}
@@ -626,7 +753,7 @@ export default function DuelApp() {
       </section>
     </div>}
     {settingsOpen && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 p-4" onMouseDown={e => { if (e.target === e.currentTarget) setSettingsOpen(false); }}>
-      <section role="dialog" aria-modal="true" aria-label="Duel settings" className={`w-full max-w-md space-y-4 rounded-xl border p-5 shadow-2xl ${theme.app.panel}`}>
+      <section role="dialog" aria-modal="true" aria-label="Duel settings" className={`w-full max-w-md max-h-[90dvh] overflow-y-auto space-y-4 rounded-xl border p-5 shadow-2xl ${theme.app.panel}`}>
         <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-bold">Duel Settings</h2><Button type="button" variant="default" size="sm" className={themeButtonClass} onClick={() => setSettingsOpen(false)}>Close ×</Button></div>
         <div className="space-y-2">
           <label htmlFor="duel-theme" className="block text-sm font-semibold">Appearance theme</label>
@@ -656,6 +783,25 @@ export default function DuelApp() {
           <div className="flex min-w-0 items-center gap-1.5"><span>Allow Ties</span><DuelSettingHelp text="Player 2 has one final chance to guess after Player 1 solves. The host can change this rule before the first guess of a match or after a match ends." /></div>
           <Switch checked={allowTies} disabled={!!match && !match.finished && match.players.some(player => player.guesses.length > 0)} onCheckedChange={toggleTies} className={themeSwitchClass} />
         </div>
+        <div className="border-t border-current/20 pt-3" />
+        <div className="flex items-center justify-between gap-3 text-sm font-semibold">
+          <div className="flex min-w-0 items-center gap-1.5"><span>Guess Timer</span><DuelSettingHelp text="Set a time limit per guess. On timeout, the last guess repeats; if there isn't one, a blank attempt is consumed. Host dialogs pause the clock." /></div>
+          <Switch checked={timerEnabled} disabled={timerLocked} onCheckedChange={changeTimerEnabled} className={themeSwitchClass} />
+        </div>
+        {timerEnabled && <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="duel-timer-duration" className="text-xs font-semibold">Seconds per guess</label>
+          <select id="duel-timer-duration" className="rounded border bg-slate-900 p-2 text-sm text-white" disabled={timerLocked} value={timerPreset} onChange={e => {
+            const preset = e.target.value;
+            setTimerPreset(preset);
+            if (preset !== 'custom') changeTimerDuration(Number(preset));
+          }}>
+            <option value="60">60</option><option value="90">90</option><option value="120">120</option><option value="custom">Custom</option>
+          </select>
+          {timerPreset === 'custom' && <input type="number" min={10} max={300} step={1} aria-label="Custom timer seconds" disabled={timerLocked} className="w-20 rounded border bg-transparent p-2 text-sm" value={timerDuration} onChange={e => {
+            const seconds = Number(e.target.value);
+            if (Number.isInteger(seconds) && seconds >= 10 && seconds <= 300) changeTimerDuration(seconds);
+          }} />}
+        </div>}
         <div className="border-t border-current/20 pt-3" />
         <div className="flex items-center justify-between gap-3 text-sm font-semibold">
           <div className="flex min-w-0 items-center gap-1.5"><span>Allow Blank Spaces</span><DuelSettingHelp text="Press Space to skip a cell while drafting. Fill every cell before submitting." /></div>

@@ -1,0 +1,35 @@
+/* Matrix celebration motion is scoped here, independent of global theme CSS. */
+.stream {
+  color: #17ef6c;
+  text-shadow: 0 0 5px rgb(0 255 100 / 65%);
+  animation-name: matrix-stream-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.head {
+  color: #c4ffe1;
+  text-shadow: 0 0 7px #71ffc0, 0 0 12px #08ff6c;
+}
+
+.character {
+  color: #17ef6c;
+}
+
+.flicker {
+  animation-name: matrix-code-flicker;
+  animation-duration: 1.4s;
+  animation-timing-function: steps(2, end);
+  animation-iteration-count: infinite;
+}
+
+@keyframes matrix-stream-fall {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, 260vh, 0); }
+}
+
+@keyframes matrix-code-flicker {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(0.65); }
+}
