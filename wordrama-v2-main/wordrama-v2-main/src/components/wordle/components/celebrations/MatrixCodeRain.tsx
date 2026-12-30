@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import styles from './MatrixCodeRain.module.css';
 
 const MATRIX_CHARACTERS = [
   '0',
@@ -108,12 +109,12 @@ export function MatrixCodeRain() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-[9999] h-screen w-screen overflow-hidden"
+      className="pointer-events-none fixed inset-0 z-[105] h-screen w-screen overflow-hidden"
     >
       {streams.map((stream) => (
         <div
           key={stream.id}
-          className="matrix-code-stream absolute flex flex-col items-center font-mono font-bold"
+          className={`${styles.stream} absolute flex flex-col items-center font-mono font-bold`}
           style={{
             top: '-120vh',
             left: `${stream.left}%`,
@@ -136,8 +137,8 @@ export function MatrixCodeRain() {
                   key={`${stream.id}-${characterIndex}`}
                   className={
                     sequenceIndex === 0
-                      ? 'matrix-code-head matrix-code-flicker'
-                      : 'matrix-code-character matrix-code-flicker'
+                      ? `${styles.head} ${styles.flicker}`
+                      : `${styles.character} ${styles.flicker}`
                   }
                   style={{
                     opacity: Math.max(0.2, brightness),
