@@ -36,11 +36,9 @@ import CUSTOM from '../../../utils/wordPacks/CUSTOM';
 type WordPacks = {
   [key: string]: {
     WORD_LIST: string[];
-    WORD_LIST_LENGTH: number;
+    WORD_LIST_LENGTH?: number;
     VALID_GUESSES: string[];
-    VALID_GUESSES_LENGTH: number;
-    DAILY_WORD_LIST: string[];
-    DAILY_WORD_LIST_LENGTH: number;
+    VALID_GUESSES_LENGTH?: number;
   };
 };
 
@@ -274,12 +272,6 @@ function getDaysSinceStart(
   return moment.utc().diff(moment.utc([year, month - 1, day]), 'days');
 }
 
-const DAILY_RANDOMIZATION_START_DATE = '2026-12-30';
-
-const DAILY_RANDOMIZATION_START_INDEX = moment
-  .utc(DAILY_RANDOMIZATION_START_DATE, 'YYYY-MM-DD', true)
-  .diff(moment.utc([2024, 7, 14]), 'days');
-
 const dailySelectionCache = new Map<string, string>();
 let dailyCacheIndex: number | undefined;
 
@@ -288,17 +280,6 @@ function getDailyWordForIndex(
   dayIndex: number,
 ): string {
   const pack = wordPacks[wordPack];
-
-  // Preserve the original Daily schedule before cutover.
-  if (dayIndex < DAILY_RANDOMIZATION_START_INDEX) {
-    const dailyList = pack.DAILY_WORD_LIST;
-
-    if (!dailyList.length) return '';
-
-    return (
-      dailyList[dayIndex % dailyList.length] || ''
-    ).toUpperCase();
-  }
 
   const cacheKey = wordPack + ':' + dayIndex;
   const cachedWord = dailySelectionCache.get(cacheKey);

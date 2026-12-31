@@ -41,7 +41,7 @@ export function checkIfValidWordPack(wordPack: string): boolean {
   if (validWordPacks.includes(wordPack)) return true;
 
   const planned = PLANNED_WORD_PACKS as Record<string, { enabled: boolean }>;
-  const dictionaries: Record<string, { WORD_LIST_LENGTH: number; VALID_GUESSES_LENGTH: number; DAILY_WORD_LIST_LENGTH: number }> = {
+  const dictionaries: Record<string, { WORD_LIST_LENGTH: number; VALID_GUESSES_LENGTH: number }> = {
     THREE_LETTER,
     THREE_LETTER_CRAZY,
     FIVE_LETTER_UNHINGED,
@@ -50,8 +50,7 @@ export function checkIfValidWordPack(wordPack: string): boolean {
   const dictionary = dictionaries[wordPack];
   return Boolean(config?.enabled && dictionary &&
     dictionary.WORD_LIST_LENGTH > 0 &&
-    dictionary.VALID_GUESSES_LENGTH > 0 &&
-    dictionary.DAILY_WORD_LIST_LENGTH > 0);
+    dictionary.VALID_GUESSES_LENGTH > 0);
 
 }
 
@@ -120,7 +119,7 @@ async function getTodaysWord(req: ApiRequest, res: Response) {
   if (!wotd) return notFoundResponse(req, res);
 
   if (!wotd.todaysWord || wotd.todaysWord === '')
-    return badRequest(req, res, {}, 'Out of words, reshuffle required.', 0);
+    return badRequest(req, res, {}, 'No eligible Daily solutions available.', 0);
 
   return successfulResponse(
     req,

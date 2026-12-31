@@ -48,7 +48,7 @@ async function getTodaysWord(req: ApiRequest, res: Response) {
   if (!wotd) return notFoundResponse(req, res);
 
   if (!wotd.todaysWord || wotd.todaysWord === '')
-    return badRequest(req, res, {}, 'Out of words, reshuffle required.', 0);
+    return badRequest(req, res, {}, 'No eligible Daily solutions available.', 0);
 
   return successfulResponse(
     req,
