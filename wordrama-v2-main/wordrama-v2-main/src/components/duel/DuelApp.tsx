@@ -822,6 +822,7 @@ export default function DuelApp() {
             Wordrama uses for its standard single-player game. */}
         <div className={`mx-auto w-full max-w-[760px] ${match.finished ? 'opacity-70' : ''}`}>
           <Keyboard
+            appearanceThemeId={theme.meta.id}
             onChar={(letter) => typeKey(letter)}
             onDelete={() => typeKey('BACKSPACE')}
             onEnter={submit}
