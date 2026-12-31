@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import AdminAnalytics from "@/components/admin/AdminAnalytics";
+import AdminAudienceReport, { type ReportKind } from "@/components/admin/AdminAudienceReport";
 import Link from "next/link";
 import {
   useGetAdminMeQuery,
@@ -15,6 +16,7 @@ export default function AdminDashboardPage() {
   const [search, setSearch] = useState("");
   const [showGameplayReview, setShowGameplayReview] = useState(false);
   const [showRecentlyActive, setShowRecentlyActive] = useState(false);
+  const [audienceReport, setAudienceReport] = useState<ReportKind | null>(null);
   const [dashboardFocused, setDashboardFocused] = useState(false);
   useEffect(() => {
     const syncFocus = () => setDashboardFocused(document.visibilityState === "visible" && document.hasFocus());
@@ -83,6 +85,9 @@ export default function AdminDashboardPage() {
   };
 
   const overviewData = overview?.data;
+  const canReadAudienceReports = (adminMe?.data?.permissions ?? []).some(
+    (permission: string) => permission === "*" || permission === "admin:audience-reports"
+  );
   const players = useMemo(() => searchResults?.data ?? [], [searchResults]);
 
   if (adminLoading) {
@@ -145,10 +150,16 @@ export default function AdminDashboardPage() {
         <AdminStatCard
           label="Registrations Today"
           value={overviewLoading ? "..." : overviewData?.dailyRegistrations ?? 0}
+          actionLabel={canReadAudienceReports ? "View last 30 days" : undefined}
+          expanded={audienceReport === "registrations"}
+          onClick={canReadAudienceReports ? () => setAudienceReport((value) => value === "registrations" ? null : "registrations") : undefined}
         />
         <AdminStatCard
           label="Active Subscriptions"
           value={overviewLoading ? "..." : overviewData?.stripeSubscriptions ?? 0}
+          actionLabel={canReadAudienceReports ? "View subscribers" : undefined}
+          expanded={audienceReport === "subscriptions"}
+          onClick={canReadAudienceReports ? () => setAudienceReport((value) => value === "subscriptions" ? null : "subscriptions") : undefined}
         />
         <AdminStatCard
           label="Suspicious Accounts"
@@ -162,10 +173,22 @@ export default function AdminDashboardPage() {
           label="Errors Requiring Review"
           value={overviewLoading ? "..." : overviewData?.errorsRequiringReview ?? 0}
         />
-        <button type="button" onClick={() => setShowRecentlyActive((value) => !value)} aria-expanded={showRecentlyActive} className="text-left">
-          <AdminStatCard label="Recently Active Players (5m)" value={recentlyActiveLoading && !recentlyActive ? "..." : recentlyActive?.count ?? "—"} />
-        </button>
+        <AdminStatCard
+          label="Recently Active Players (5m)"
+          value={
+            recentlyActiveLoading && !recentlyActive
+              ? "..."
+              : recentlyActive?.count ?? "—"
+          }
+          actionLabel="View recent players"
+          expanded={showRecentlyActive}
+          onClick={() => setShowRecentlyActive((value) => !value)}
+        />
       </section>
+
+      {canReadAudienceReports && audienceReport && (
+        <AdminAudienceReport key={audienceReport} kind={audienceReport} onClose={() => setAudienceReport(null)} />
+      )}
 
       {showRecentlyActive && (
         <section className="mt-4 rounded-xl border bg-card p-5">
@@ -486,14 +509,29 @@ export default function AdminDashboardPage() {
 function AdminStatCard({
   label,
   value,
+  actionLabel,
+  expanded,
+  onClick,
 }: {
   label: string;
   value: string | number;
+  actionLabel?: string;
+  expanded?: boolean;
+  onClick?: () => void;
 }) {
-  return (
-    <div className="rounded-xl border bg-card p-5">
+  const contents = (
+    <>
       <p className="text-sm text-muted-foreground">{label}</p>
       <p className="mt-2 text-3xl font-bold">{value}</p>
-    </div>
+      {actionLabel && <p className="mt-2 text-xs font-medium underline">{actionLabel}</p>}
+    </>
+  );
+  return onClick ? (
+    <button type="button" aria-expanded={expanded} onClick={onClick}
+      className="h-full rounded-xl border bg-card p-5 text-left transition hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">
+      {contents}
+    </button>
+  ) : (
+    <div className="rounded-xl border bg-card p-5">{contents}</div>
   );
 }

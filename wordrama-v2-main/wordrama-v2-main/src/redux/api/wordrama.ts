@@ -797,6 +797,24 @@ export const wordramaApiV3 = createApi({
       providesTags: ["Admin"],
     }),
 
+    getAdminRegistrations: builder.query<any, number>({
+      query: (page) => ({
+        url: `/api/v3/admin/registrations?page=${page}`,
+        method: "GET",
+        credentials: "include",
+      }),
+      keepUnusedDataFor: 0,
+    }),
+
+    getAdminSubscriptions: builder.query<any, number>({
+      query: (page) => ({
+        url: `/api/v3/admin/subscriptions?page=${page}`,
+        method: "GET",
+        credentials: "include",
+      }),
+      keepUnusedDataFor: 0,
+    }),
+
     getAdminRecentlyActivePlayers: builder.query<any, void>({
       query: () => ({
         url: `/api/v3/admin/players/recently-active`,
@@ -1028,6 +1046,9 @@ export const {
   useSubmitSpellbeeResultMutation,
   useGetAdminMeQuery,
   useGetAdminOverviewQuery,
+  useGetAdminRegistrationsQuery,
+  useGetAdminSubscriptionsQuery,
+  useLazyGetAdminSubscriptionsQuery,
   useGetAdminRecentlyActivePlayersQuery,
   useLazyGetAdminAnalyticsQuery,
   useSearchAdminPlayersQuery,

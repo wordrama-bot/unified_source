@@ -1,7 +1,8 @@
 import { DateTime } from 'luxon';
 import { db } from '../../models';
 
-const ADMIN_TIME_ZONE = 'America/New_York';
+export const ADMIN_TIME_ZONE = 'America/New_York';
+export const ACTIVE_SUBSCRIPTION_STATUSES = ['TRIALING', 'ACTIVE', 'PAST_DUE'];
 
 function startOfTodayIso() {
   return DateTime.now()
@@ -58,7 +59,7 @@ export async function getAdminOverview() {
     db
       .from('_player_subscriptions')
       .select('id', { count: 'exact', head: true })
-      .in('status', ['TRIALING', 'ACTIVE', 'PAST_DUE']),
+      .in('status', ACTIVE_SUBSCRIPTION_STATUSES),
   ]);
 
   return {
