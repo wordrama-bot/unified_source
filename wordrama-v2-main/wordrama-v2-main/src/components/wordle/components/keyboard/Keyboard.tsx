@@ -12,6 +12,7 @@ type Props = {
   onSpace: () => void
   allowBlankSpaces: boolean
   inlineSpaceKey?: boolean
+  appearanceThemeId?: string
   solution: string
   guesses: string[]
   isRevealing?: boolean
@@ -26,6 +27,7 @@ export const Keyboard = ({
   onSpace,
   allowBlankSpaces,
   inlineSpaceKey = false,
+  appearanceThemeId,
   solution,
   guesses,
   isRevealing,
@@ -95,6 +97,7 @@ export const Keyboard = ({
       <div className="mb-2 flex w-full justify-center gap-1 sm:gap-0">
         {['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'].map((key) => (
           <Key
+            appearanceThemeId={appearanceThemeId}
             value={key}
             key={key}
             onClick={onClick}
@@ -107,6 +110,7 @@ export const Keyboard = ({
       <div className="mb-2 flex w-full justify-center gap-1 sm:gap-0">
         {['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'].map((key) => (
           <Key
+            appearanceThemeId={appearanceThemeId}
             width={60}
             value={key}
             key={key}
@@ -119,6 +123,7 @@ export const Keyboard = ({
       </div>
       <div className="flex w-full justify-center gap-1 sm:gap-0">
         <Key
+            appearanceThemeId={appearanceThemeId}
           width={showPlayAgainKey && swapEnterAndDelete ? 110 : 81}
           value={
             swapEnterAndDelete
@@ -134,6 +139,7 @@ export const Keyboard = ({
         </Key>
         {['Z', 'X', 'C', 'V', 'B', 'N', 'M'].map((key) => (
           <Key
+            appearanceThemeId={appearanceThemeId}
             value={key}
             key={key}
             onClick={onClick}
@@ -143,9 +149,10 @@ export const Keyboard = ({
           />
         ))}
         {allowBlankSpaces && inlineSpaceKey && (
-          <Key value="SPACE" width={70} onClick={onClick} solution={solution}>Space</Key>
+          <Key appearanceThemeId={appearanceThemeId} value="SPACE" width={70} onClick={onClick} solution={solution}>Space</Key>
         )}
         <Key
+            appearanceThemeId={appearanceThemeId}
           width={showPlayAgainKey && !swapEnterAndDelete ? 110 : 81}
           value={
             swapEnterAndDelete
@@ -162,7 +169,7 @@ export const Keyboard = ({
       </div>
       {allowBlankSpaces && !inlineSpaceKey && (
         <div className="mt-2 flex w-full justify-center">
-          <Key value="SPACE" width={144} onClick={onClick} solution={solution}>Space</Key>
+          <Key appearanceThemeId={appearanceThemeId} value="SPACE" width={144} onClick={onClick} solution={solution}>Space</Key>
         </div>
       )}
     </div>

@@ -12,6 +12,7 @@ import { KEYBOARD_STYLE_IDS } from '@/config/keyboardStyles'
 type Props = {
   children?: ReactNode
   value: string
+  appearanceThemeId?: string
   width?: number
   customColour?: string
   customColourClass?: string
@@ -28,6 +29,7 @@ export const Key = memo(function Key({
   customColour,
   customColourClass = '',
   value,
+  appearanceThemeId,
   onClick,
   isRevealing,
   solution
@@ -36,7 +38,7 @@ export const Key = memo(function Key({
   const gameUiState = getWordleGameUiState()
 
   const appearanceTheme = getAppearanceTheme(
-    gameUiState?.appearanceThemeId
+    appearanceThemeId || gameUiState?.appearanceThemeId
   )
 
   const isHighContrast = gameUiState?.colorblindMode === true
