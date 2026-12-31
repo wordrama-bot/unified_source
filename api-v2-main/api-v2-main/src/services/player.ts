@@ -269,19 +269,32 @@ async function addPlayer(userId: string, body: AddPlayer) {
     }
   }
 
-  const { role, username, referralCode, ...player } = body;
-  const { error: playerError } = await db
-    .from('_players')
-    .insert(
-      changeKeys.snakeCase({
-        id: userId,
-        ...player,
-        username: username.toLowerCase().replace(/ /g, ''),
-        displayName: username,
-      }),
-    )
-    .select('id')
-    .maybeSingle();
+  const { role, username, referralCode, registrationSource, ...player } = body;
+  const normalizedUsername = username.toLowerCase().replace(/ /g, '');
+  // A non-empty answer and its player row are inserted in one transaction.
+  // The legacy no-answer path remains unchanged for older clients.
+  const { error: playerError } = registrationSource
+    ? await db.rpc('create_player_with_registration_source', {
+        p_player_id: userId,
+        p_username: normalizedUsername,
+        p_display_name: username,
+        p_first_name: player.firstName ?? null,
+        p_last_name: player.lastName ?? null,
+        p_profile_image: player.profileImage ?? null,
+        p_source: registrationSource,
+      })
+    : await db
+        .from('_players')
+        .insert(
+          changeKeys.snakeCase({
+            id: userId,
+            ...player,
+            username: normalizedUsername,
+            displayName: username,
+          }),
+        )
+        .select('id')
+        .maybeSingle();
 
   if (playerError) {
     console.error('[addPlayer] _players insert failed', {

@@ -12,9 +12,12 @@ test('admin roles enforce least privilege for sensitive operations', () => {
   expect(hasPermission('SUPER_ADMIN', 'economy:write')).toBe(true);
   expect(hasPermission('ADMINISTRATOR', 'economy:write')).toBe(true);
   expect(hasPermission('ADMINISTRATOR', 'players:live-monitor')).toBe(true);
+  expect(hasPermission('SUPER_ADMIN', 'admin:audience-reports')).toBe(true);
+  expect(hasPermission('ADMINISTRATOR', 'admin:audience-reports')).toBe(true);
   for (const role of ['MODERATOR', 'SUPPORT', 'READ_ONLY', 'UNKNOWN', '']) {
     expect(hasPermission(role, 'economy:write')).toBe(false);
     expect(hasPermission(role, 'players:live-monitor')).toBe(false);
+    expect(hasPermission(role, 'admin:audience-reports')).toBe(false);
   }
   expect(hasPermission('MODERATOR', 'moderation:write')).toBe(true);
   expect(hasPermission('SUPPORT', 'support:write')).toBe(true);

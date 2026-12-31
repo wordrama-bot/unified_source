@@ -26,6 +26,18 @@ router.get(
 );
 
 router.get(
+  '/registrations',
+  requireAdminPermission('admin:audience-reports'),
+  adminController.registrations,
+);
+
+router.get(
+  '/subscriptions',
+  requireAdminPermission('admin:audience-reports'),
+  adminController.subscriptions,
+);
+
+router.get(
   '/players/recently-active',
   requireAdminPermission('players:read'),
   adminController.recentlyActivePlayers,

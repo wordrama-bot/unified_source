@@ -29,6 +29,7 @@ export function getPermissions(role: AdminRole | string) {
     SUPER_ADMIN: ['*'],
     ADMINISTRATOR: [
       'admin:read',
+      'admin:audience-reports',
       'players:read',
       'players:live-monitor',
       'moderation:write',

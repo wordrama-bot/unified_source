@@ -7,6 +7,7 @@ export const addPlayer = z.object({
   profileImage: z.string().max(500_000).optional(),
   username: z.string(),
   referralCode: z.string().optional(),
+  registrationSource: z.string().trim().max(250).optional(),
 });
 export type AddPlayer = z.infer<typeof addPlayer>;
 

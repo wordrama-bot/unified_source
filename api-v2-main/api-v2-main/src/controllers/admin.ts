@@ -4,6 +4,7 @@ import { ApiRequest } from '../types/auth.types';
 import { getPermissions } from '../services/admin/roles';
 import { getAdminAnalytics } from '../services/admin/analytics';
 import { getAdminOverview } from '../services/admin/overview';
+import { getRegistrationReport, getSubscriptionReport } from '../services/admin/audienceReports';
 import { getRecentlyActivePlayers } from '../services/admin/recentlyActivePlayers';
 import { grantPlayerCoins } from '../services/admin/coins';
 import {
@@ -59,6 +60,34 @@ async function overview(req: ApiRequest, res: Response) {
     data,
     message: 'Admin overview loaded',
   });
+}
+
+async function audienceReport(
+  req: ApiRequest,
+  res: Response,
+  loadReport: typeof getRegistrationReport | typeof getSubscriptionReport,
+) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const raw = req.query.page ?? '1';
+  const page = typeof raw === 'string' && /^[1-9][0-9]*$/.test(raw) ? Number(raw) : NaN;
+  if (!Number.isSafeInteger(page) || page > 10000) {
+    return res.status(400).json({ status: 400, message: 'Invalid report page' });
+  }
+  try {
+    const data = await loadReport(page);
+    return res.status(200).json({ status: 200, count: data.total, data, message: 'Report loaded' });
+  } catch (error) {
+    console.error('[admin.audienceReports] unable to load report', error);
+    return res.status(500).json({ status: 500, message: 'Unable to load report.' });
+  }
+}
+
+async function registrations(req: ApiRequest, res: Response) {
+  return audienceReport(req, res, getRegistrationReport);
+}
+
+async function subscriptions(req: ApiRequest, res: Response) {
+  return audienceReport(req, res, getSubscriptionReport);
 }
 
 async function recentlyActivePlayers(req: ApiRequest, res: Response) {
@@ -381,6 +410,8 @@ export default {
   me,
   overview,
   analytics,
+  registrations,
+  subscriptions,
   recentlyActivePlayers,
   playerSearch,
   playerProfile,

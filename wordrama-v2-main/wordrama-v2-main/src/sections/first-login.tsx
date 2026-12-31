@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter
 } from '@/components/ui/card';
@@ -44,23 +44,17 @@ function getCreateAccountErrorMessage(error: any) {
 export default function FirstLogin() {
   const [createAccount] = useCreateAccountMutation();
   const [createAccResp, setCreateAccResp] = useState({});
-  const [formReady, setFormReady] = useState(false);
   const [userReady, setUserReady] = useState(false);
   const [userLoading, setUserLoading] = useState(false);
   const [profileImage, setProfileImage] = useState('');
   const [username, setUsername] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [referralCode, setReferralCode] = useState('');
+  const [registrationSource, setRegistrationSource] = useState('');
+  const formReady = username.length > 1 && username.length <= 25;
   const { isSuccess: usernameTaken } = useGetPublicPlayerByUsernameQuery(username, {
     skip: username.trim().length < 2,
   });
-
-  useEffect(() => {
-    if (referralCode.length > 0 && referralCode.length !== 8) return setFormReady(false);
-    else if (username.length > 1 && username.length <= 25) return setFormReady(true);
-    return setFormReady(false);
-  }, [username])
 
   function convertBase64(file) {
     return new Promise((resolve, reject) => {
@@ -117,6 +111,7 @@ export default function FirstLogin() {
       firstName,
       lastName,
       username,
+      registrationSource: registrationSource.trim(),
     });
 
     setUserLoading(false);
@@ -220,14 +215,15 @@ export default function FirstLogin() {
                     />
                   </div>
                   <div className="grid-gap-2 mt-1">
-                    <Label htmlFor="referral-code">Referral Code</Label>
+                    <Label htmlFor="registration-source">How did you hear about Wordrama?</Label>
                     <Input
                       type="text"
-                      id="referral-code"
-                      placeholder="Referral Code (Optional)"
+                      id="registration-source"
+                      placeholder="TikTok, Twitch, a friend, Google, etc. (Optional)"
+                      maxLength={250}
                       required={false}
-                      value={referralCode}
-                      onChange={(e) => setReferralCode(e.target.value)}
+                      value={registrationSource}
+                      onChange={(e) => setRegistrationSource(e.target.value)}
                       className="sm:max-w-sm md:max-w-md lg:max-w-lg mt-2"
                     />
                   </div>
@@ -239,7 +235,7 @@ export default function FirstLogin() {
                     e.preventDefault();
                     handleSubmit();
                   }}
-                  disabled={!formReady}
+                  disabled={!formReady || userLoading}
                 >
                   Save
                 </Button>
