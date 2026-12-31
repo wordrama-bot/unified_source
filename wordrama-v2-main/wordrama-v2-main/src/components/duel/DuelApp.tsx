@@ -22,6 +22,7 @@ import { WinCelebration } from '@/components/wordle/components/celebrations/WinC
 import { REVEAL_TIME_MS } from '@/components/wordle/constants/settings';
 import { createDuelMatch, getDuelFeedback, getTieGuessesRemaining, submitDuelGuess, timeoutDuelGuess, updateDuelDraft, type DuelMatch, type DuelSide, MAX_DUEL_GUESSES } from './duelEngine';
 import { createDuelRoster, enqueueDuelPlayer, removeQueuedDuelPlayer, moveQueuedDuelPlayer, previewNextDuelLineup, settleDuelRound, confirmDuelLineup, availableNextDuelPlayers, type DuelRoster } from './duelQueue';
+import { loadDuelSession, saveDuelSession, clearDuelSession, type DuelSession } from './duelSessionPersistence';
 
 /** Hover on desktop; tap or keyboard focus to toggle on touch/mobile. */
 function DuelSettingHelp({ text }: { text: string }) {
@@ -134,7 +135,10 @@ export default function DuelApp() {
   const dispatch = useDispatch();
   const [updateSettings] = useUpdateSettingsMutation();
   const ui = getWordleGameUiState();
-  const theme = getAppearanceTheme(ui?.appearanceThemeId);
+  // Duel's selected theme is a host/browser preference independent of the match save.
+  // Initialize after hydration to avoid a server/client rendering mismatch.
+  const [duelThemeId, setDuelThemeId] = useState<string | null>(null);
+  const theme = getAppearanceTheme(duelThemeId || ui?.appearanceThemeId);
   const settingsColors = `${theme.modal.container} ${theme.border.default}`;
   // Theme button.primary is unset for many themes. Wordrama's actual
   // per-theme action button styling lives in app.actionButton.
@@ -164,6 +168,25 @@ export default function DuelApp() {
   // The subscription fallback keeps existing CREATOR members eligible before
   // their new entitlement is backfilled by the subscription synchronization job.
   const hasAccess = creator || (!!user && duelGrant);
+  // Restore the host's Duel theme after entitlement data is available. Do not
+  // restore premium themes that the account can no longer use.
+  useEffect(() => {
+    if (!user?.id || !hasAccess || entitlementsLoading) return;
+    try {
+      const stored = window.localStorage.getItem(`wordrama-duel-theme:${user.id}`);
+      const selected = appearanceThemes.find(item => item.meta.id === stored);
+      const entitled = selected?.meta.availability === 'free' ||
+        (!!selected?.meta.entitlementKey && (entitlements?.data ?? []).some((item: any) =>
+          item.entitlement_key === selected?.meta.entitlementKey &&
+          item.status === 'ACTIVE' && !item.revoked_at &&
+          (!item.starts_at || new Date(item.starts_at).getTime() <= Date.now()) &&
+          (!item.expires_at || new Date(item.expires_at).getTime() > Date.now())
+        ));
+      setDuelThemeId(selected && entitled ? selected.meta.id : null);
+    } catch {
+      setDuelThemeId(null); // Storage restrictions must not block Duel.
+    }
+  }, [user?.id, hasAccess, entitlementsLoading, entitlements]);
   const { currentData: wordPack, isLoading: packLoading, isError: packError } = useGetWordleWordPackQuery(PACK, { skip: !hasAccess });
   const wordList = useMemo<string[]>(() => wordPack?.data?.wordList ?? [], [wordPack]);
   const allowed = useMemo(() => new Set<string>([...wordList, ...(wordPack?.data?.validGuesses ?? [])].map((w: string) => w.toLowerCase())), [wordList, wordPack]);
@@ -205,6 +228,110 @@ export default function DuelApp() {
   matchRef.current = match;
   const timeoutRef = useRef<() => void>(() => {});
   const [tabVisible, setTabVisible] = useState(true);
+  // Do not write anything until the host chooses whether to recover the saved match.
+  const [recoveryState, setRecoveryState] = useState<'checking' | 'offered' | 'ready'>('checking');
+  const [savedSession, setSavedSession] = useState<DuelSession | null>(null);
+  const [storageWarning, setStorageWarning] = useState('');
+  const recoverySnapshotRef = useRef<DuelSession | null>(null);
+  const recoveryKey = user?.id ? `wordrama-duel-session-v1:${user.id}` : null;
+
+  // A match belongs to the signed-in host on this browser, not to the database.
+  useEffect(() => {
+    setRecoveryState('checking');
+    setSavedSession(null);
+    if (!recoveryKey || !hasAccess) return;
+    const stored = loadDuelSession(window.localStorage, recoveryKey);
+    if (stored) {
+      setSavedSession(stored);
+      setRecoveryState('offered');
+    } else {
+      setRecoveryState('ready');
+    }
+  }, [recoveryKey, hasAccess]);
+
+  const resumeSession = () => {
+    if (!savedSession) return;
+    setMatch(savedSession.match);
+    setDuelRoster(savedSession.roster);
+    setNames(savedSession.names);
+    setKingOfTheHill(savedSession.kingOfTheHill);
+    setAllowTies(savedSession.allowTies);
+    setConfettiEnabled(savedSession.confettiEnabled);
+    setTimerEnabled(savedSession.timerEnabled);
+    setTimerDuration(savedSession.timerDuration);
+    setTimerPreset([60, 90, 120].includes(savedSession.timerDuration) ? String(savedSession.timerDuration) : 'custom');
+    remainingRef.current = [...savedSession.remaining] as [number, number];
+    setTimerVisible(savedSession.remaining[savedSession.match.activeSide]);
+    setTimerPaused(true); // Never deduct time while the host was away.
+    setShowResults(savedSession.showResults);
+    setCelebrate(false); // Don't replay an old celebration or audio on recovery.
+    setRevealing(null);
+    setBroadcast(false); // Don't unexpectedly open a full-screen stream view.
+    setRosterOpen(false);
+    setQueueOpen(false);
+    setSettingsOpen(false);
+    setNextLineupIds(null);
+    setMessage('Duel recovered! Review your boards and resume the guess timer when ready.');
+    setSavedSession(null);
+    setRecoveryState('ready');
+  };
+
+  const startFreshSession = () => {
+    if (recoveryKey) clearDuelSession(window.localStorage, recoveryKey);
+    recoverySnapshotRef.current = null;
+    setMatch(null);
+    setDuelRoster(null);
+    setNames(['Player 1', 'Player 2']);
+    setNextLineupIds(null);
+    setRosterOpen(false);
+    setQueueOpen(false);
+    setSettingsOpen(false);
+    setCelebrate(false);
+    setRevealing(null);
+    setBroadcast(false);
+    setTimerPaused(false);
+    remainingRef.current = [timerDuration, timerDuration];
+    setTimerVisible(timerDuration);
+    setMessage('');
+    setSavedSession(null);
+    setRecoveryState('ready');
+  };
+
+  // A ref keeps beforeunload/pagehide snapshots current without effect re-registration.
+  recoverySnapshotRef.current = match && duelRoster ? {
+    match, roster: duelRoster, names, kingOfTheHill, allowTies,
+    confettiEnabled, timerEnabled, timerDuration,
+    remaining: [...remainingRef.current] as [number, number], showResults,
+  } : null;
+
+  useEffect(() => {
+    if (recoveryState !== 'ready' || !recoveryKey || !hasAccess) return;
+    if (!recoverySnapshotRef.current) return;
+    // Coalesce typing/timer updates; pagehide immediately flushes the final state.
+    const id = window.setTimeout(() => {
+      const current = recoverySnapshotRef.current;
+      if (current && !saveDuelSession(window.localStorage, recoveryKey, current)) {
+        setStorageWarning('Automatic recovery is unavailable in this browser.');
+      } else {
+        setStorageWarning('');
+      }
+    }, 350);
+    return () => window.clearTimeout(id);
+  }, [recoveryState, recoveryKey, hasAccess, match, duelRoster, names, kingOfTheHill,
+      allowTies, confettiEnabled, timerEnabled, timerDuration, timerVisible, showResults]);
+
+  useEffect(() => {
+    if (recoveryState !== 'ready' || !recoveryKey || !hasAccess) return;
+    const flush = () => {
+      const current = recoverySnapshotRef.current;
+      if (current) saveDuelSession(window.localStorage, recoveryKey, current);
+    };
+    window.addEventListener('pagehide', flush);
+    // Timers update every 100ms; persist current seconds periodically even if no guesses occur.
+    const interval = window.setInterval(flush, 2000);
+    return () => { window.removeEventListener('pagehide', flush); window.clearInterval(interval); };
+  }, [recoveryState, recoveryKey, hasAccess]);
+
 
   // Duel-only presentation preference; the regular Wordrama celebration setting is unchanged.
   useEffect(() => {
@@ -286,6 +413,9 @@ export default function DuelApp() {
       return;
     }
     dispatch(setWordleGameUiState({ appearanceThemeId: id }));
+    setDuelThemeId(id);
+    try { if (user?.id) window.localStorage.setItem(`wordrama-duel-theme:${user.id}`, id); }
+    catch { /* Continue with the selected theme when browser storage is blocked. */ }
     setSettingsMessage('');
     void updateSettings({ appearanceThemeId: id });
   };
@@ -597,6 +727,7 @@ export default function DuelApp() {
           {!broadcast && <p className="text-xs opacity-70">Two boards · Two independent words · Host-controlled</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {match && <span className="text-xs opacity-75" title="Duel progress is automatically stored in this browser" aria-label="Local session recovery enabled">◉ Local recovery on</span>}
           {match && <Button type="button" variant="default" className={`${themeButtonClass} shrink-0 whitespace-nowrap`} onClick={() => setQueueOpen(true)}>Queue ({duelRoster?.queue.length ?? 0})</Button>}
           <Button type="button" onClick={() => setSettingsOpen(true)} className={`${themeButtonClass} h-10 w-10 shrink-0 self-center p-0`} title="Duel settings" aria-label="Duel settings and themes"><SettingsIcon className="h-5 w-5" aria-hidden="true" /></Button>
           <Button type="button" onClick={(event) => { event.currentTarget.blur(); setBroadcast(b => !b); }} className={themeButtonClass} title="Hide Wordrama navigation for OBS and mobile livestream capture">{broadcast ? 'Exit broadcast view' : 'Broadcast view'}</Button>
@@ -705,6 +836,18 @@ export default function DuelApp() {
       </div>
     </section>}
     </div>
+    {recoveryState === 'offered' && savedSession && <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/85 p-4">
+      <section role="dialog" aria-modal="true" aria-label="Recover Duel session" className={`w-full max-w-md space-y-4 rounded-xl border p-6 shadow-2xl ${theme.app.panel}`}>
+        <h2 className="text-xl font-extrabold">Recover your Duel?</h2>
+        <p className="text-sm">A Duel session is saved in this browser. Your match, wins, queue, and host settings can be restored.</p>
+        <p className="text-sm font-semibold">Round {savedSession.match.round} · {savedSession.roster.queue.length} queued</p>
+        <p className="text-xs opacity-75">The guess timer will remain paused until you resume it. Saved sessions stay on this browser only.</p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="default" className={themeButtonClass} onClick={startFreshSession}>Start Fresh</Button>
+          <Button type="button" className={themeButtonClass} onClick={resumeSession}>Resume Duel</Button>
+        </div>
+      </section>
+    </div>}
     {queueOpen && duelRoster && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-3" onMouseDown={e => { if (e.target === e.currentTarget) setQueueOpen(false); }}>
       <section role="dialog" aria-modal="true" aria-label="Player queue" className={`w-full max-w-lg max-h-[90dvh] overflow-y-auto space-y-3 rounded-xl border p-4 shadow-2xl ${theme.app.panel}`}>
         <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-bold">Player Queue</h2><Button type="button" variant="default" onClick={() => setQueueOpen(false)}>Close</Button></div>
@@ -757,7 +900,7 @@ export default function DuelApp() {
         <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-bold">Duel Settings</h2><Button type="button" variant="default" size="sm" className={themeButtonClass} onClick={() => setSettingsOpen(false)}>Close ×</Button></div>
         <div className="space-y-2">
           <label htmlFor="duel-theme" className="block text-sm font-semibold">Appearance theme</label>
-          <Select value={ui?.appearanceThemeId || 'theme.default'} onValueChange={changeTheme}>
+          <Select value={duelThemeId || ui?.appearanceThemeId || 'theme.default'} onValueChange={changeTheme}>
             <SelectTrigger id="duel-theme" className={`w-full ${settingsColors}`} style={settingsSelectStyle}>
               <SelectValue placeholder="Select a theme" />
             </SelectTrigger>
@@ -790,7 +933,7 @@ export default function DuelApp() {
         </div>
         {timerEnabled && <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="duel-timer-duration" className="text-xs font-semibold">Seconds per guess</label>
-          <select id="duel-timer-duration" className="rounded border bg-slate-900 p-2 text-sm text-white" disabled={timerLocked} value={timerPreset} onChange={e => {
+          <select id="duel-timer-duration" className={`rounded border p-2 text-sm ${settingsColors}`} style={settingsSelectStyle} disabled={timerLocked} value={timerPreset} onChange={e => {
             const preset = e.target.value;
             setTimerPreset(preset);
             if (preset !== 'custom') changeTimerDuration(Number(preset));
@@ -819,6 +962,13 @@ export default function DuelApp() {
           <div className="flex min-w-0 items-center gap-1.5"><span>Game Sound</span><DuelSettingHelp text="Enable or disable game sounds." /></div>
           <Switch checked={ui?.gameSoundEnabled ?? true} onCheckedChange={checked => dispatch(setWordleGameUiState({ gameSoundEnabled: checked }))} className={themeSwitchClass} />
         </div>
+        {match && <div className="border-t border-current/20 pt-3">
+          <p className="mb-2 text-xs opacity-75">Session Recovery keeps this match and queue in this browser only. Clear the session to start a different competition.</p>
+          <Button type="button" variant="default" className={themeButtonClass} onClick={() => {
+            if (window.confirm('Clear the current Duel session, including all player wins and queued competitors?')) startFreshSession();
+          }}>End Duel &amp; Clear Session</Button>
+        </div>}
+        {storageWarning && <p role="alert" className="text-sm text-yellow-400">{storageWarning}</p>}
         {settingsMessage && <p role="alert" className="text-sm text-yellow-400">{settingsMessage}</p>}
         <p className="border-t pt-3 text-xs opacity-75">Broadcast view hides Wordrama's navigation and fills the screen for OBS or TikTok capture. It does not start a livestream. Press Escape or select Exit broadcast view to return.</p>
       </section>
