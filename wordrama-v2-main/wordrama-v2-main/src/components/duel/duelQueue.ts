@@ -47,6 +47,14 @@ export function enqueueDuelPlayer(roster: DuelRoster, name: string): DuelRoster 
   };
 }
 
+/** Remove a retired competitor from future selection in standard Duel only.
+ * Active players and waiting challengers cannot be removed here.
+ */
+export function removePreviousDuelPlayer(roster: DuelRoster, id: string): DuelRoster {
+  if (!roster.retired.some(player => player.id === id)) return roster;
+  return { ...roster, retired: roster.retired.filter(player => player.id !== id) };
+}
+
 export function removeQueuedDuelPlayer(roster: DuelRoster, id: string): DuelRoster {
   return { ...roster, queue: roster.queue.filter(p => p.id !== id) };
 }
@@ -113,19 +121,26 @@ export function advanceDuelRound(roster: DuelRoster, kingOfTheHill: boolean): Du
  * Queued entrants used in the pair leave the queue; displaced competitors become retired.
  * Returning retired competitors can be selected again in later matches.
  */
-export function confirmDuelLineup(roster: DuelRoster, ids: [string, string]): DuelRoster {
+export function confirmDuelLineup(roster: DuelRoster, ids: [string, string], kingOfTheHill = true): DuelRoster {
   if (roster.lastSettledRound !== roster.round || ids[0] === ids[1]) return roster;
   const all = [...roster.active, ...roster.queue, ...roster.retired];
   const first = all.find(p => p.id === ids[0]);
   const second = all.find(p => p.id === ids[1]);
   if (!first || !second) return roster;
   const selected = new Set(ids);
+  const displaced = roster.active.filter(player => !selected.has(player.id));
+  // KOTH behavior is intentionally unchanged: eliminated competitors remain retired.
+  // Standard Duel cycles displaced competitors to the end of the waiting queue.
+  // Keeping both active players (best of 3/5) does not alter the queue at all.
   return {
     ...roster,
     active: [first, second],
-    queue: roster.queue.filter(p => !selected.has(p.id)),
-    retired: [...roster.retired.filter(p => !selected.has(p.id)),
-      ...roster.active.filter(p => !selected.has(p.id)).map(p => ({ ...p, consecutiveWins: 0 }))],
+    queue: kingOfTheHill
+      ? roster.queue.filter(p => !selected.has(p.id))
+      : [...roster.queue.filter(p => !selected.has(p.id)), ...displaced.map(p => ({ ...p, consecutiveWins: 0 }))],
+    retired: kingOfTheHill
+      ? [...roster.retired.filter(p => !selected.has(p.id)), ...displaced.map(p => ({ ...p, consecutiveWins: 0 }))]
+      : roster.retired.filter(p => !selected.has(p.id)),
     round: roster.round + 1,
     lastOutcome: null,
     lastSettledRound: null,
@@ -138,7 +153,8 @@ export function confirmDuelLineup(roster: DuelRoster, ids: [string, string]): Du
  */
 export function availableNextDuelPlayers(roster: DuelRoster, kingOfTheHill: boolean): DuelEntrant[] {
   const all = [...roster.active, ...roster.queue, ...roster.retired];
-  if (!kingOfTheHill || !roster.lastOutcome?.finished || roster.queue.length === 0) return all;
+  if (!kingOfTheHill) return [...roster.active, ...roster.queue];
+  if (!roster.lastOutcome?.finished || roster.queue.length === 0) return all;
   const loserSide = roster.lastOutcome.winner === null ? null : (1 - roster.lastOutcome.winner) as 0 | 1;
   return [...roster.active.filter((entry, side) => side !== loserSide), ...roster.queue];
 }

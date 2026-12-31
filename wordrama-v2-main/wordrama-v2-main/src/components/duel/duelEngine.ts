@@ -46,6 +46,11 @@ export function submitDuelGuess(match: DuelMatch, side: DuelSide, validGuesses: 
   const answer = match.answers[side];
   if (guess.length !== match.answers[side].length || guess.includes(' ')) return { match, error: `Fill all ${match.answers[side].length} letter tiles before submitting.` };
   if (!validGuesses.has(guess.toLowerCase()) && guess !== answer) return { match, error: 'Word not found in the dictionary.' };
+  return { match: resolveDuelAttempt(match, side, guess, rules) };
+}
+
+function resolveDuelAttempt(match: DuelMatch, side: DuelSide, guess: string, rules: DuelRules): DuelMatch {
+  const answer = match.answers[side];
   const players = match.players.map(p => ({ ...p })) as [DuelPlayer, DuelPlayer];
   const player = players[side];
   player.guesses = [...player.guesses, guess];
@@ -73,7 +78,20 @@ export function submitDuelGuess(match: DuelMatch, side: DuelSide, validGuesses: 
   const finished = !pendingTie && (winner !== null || tied || players.every(p => p.status === 'lost'));
   const wins = [...match.wins] as [number, number];
   if (finished && winner !== null) wins[winner] += 1;
-  return { match: { ...match, players, winner, tied, pendingTie, finished, wins, activeSide: pendingTie ? 1 : finished ? side : (1 - side) as DuelSide } };
+  // If one board has exhausted its guesses, let the other continue.
+  const otherSide = (1 - side) as DuelSide;
+  const activeSide = pendingTie ? 1 : finished ? side : players[otherSide].status === 'playing' ? otherSide : side;
+  return { ...match, players, winner, tied, pendingTie, finished, wins, activeSide };
+}
+
+/** Timeouts consume one attempt. A prior guess repeats, or a blank miss is recorded.
+ * A timeout cannot submit an incomplete draft or award a correct guess.
+ */
+export function timeoutDuelGuess(match: DuelMatch, side: DuelSide, rules: DuelRules = { allowTies: false }): DuelMatch {
+  if (match.finished || match.players[side].status !== 'playing' || (match.pendingTie && side !== 1)) return match;
+  const guesses = match.players[side].guesses;
+  const guess = guesses.length ? guesses[guesses.length - 1] : ' '.repeat(match.answers[side].length);
+  return resolveDuelAttempt(match, side, guess, rules);
 }
 
 export function getDuelFeedback(answer: string, guess: string) {
