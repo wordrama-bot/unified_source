@@ -64,9 +64,9 @@ describe('Duel tie rules', () => {
     expect(match.winner).toBe(0);
   });
 
-  test('Player 2 wins immediately if they solve first', () => {
+  test('Player 2 wins immediately if they solve first with Allow Ties disabled', () => {
     let match = createDuelMatch(['APPLE', 'ZEBRA']);
-    match = guess(match, 1, 'ZEBRA');
+    match = guess(match, 1, 'ZEBRA', false);
     expect(match.finished).toBe(true);
     expect(match.winner).toBe(1);
     expect(match.wins).toEqual([0, 1]);

@@ -3,9 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { Settings as SettingsIcon, Info } from 'lucide-react';
+import { Settings as SettingsIcon, Info, ChevronDown } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useDispatch } from 'react-redux';
 import { setWordleGameUiState } from '@/redux/ui/actions';
 import Link from 'next/link';
@@ -20,7 +19,7 @@ import '@/components/wordle/index.css';
 import './duelLayout.css';
 import { WinCelebration } from '@/components/wordle/components/celebrations/WinCelebration';
 import { REVEAL_TIME_MS } from '@/components/wordle/constants/settings';
-import { createDuelMatch, getDuelFeedback, getTieGuessesRemaining, submitDuelGuess, timeoutDuelGuess, updateDuelDraft, type DuelMatch, type DuelSide, MAX_DUEL_GUESSES } from './duelEngine';
+import { createDuelMatch, getDuelFeedback, getDuelTieResponder, getTieGuessesRemaining, submitDuelGuess, timeoutDuelGuess, updateDuelDraft, type DuelMatch, type DuelSide, MAX_DUEL_GUESSES } from './duelEngine';
 import { createDuelRoster, enqueueDuelPlayer, removeQueuedDuelPlayer, moveQueuedDuelPlayer, previewNextDuelLineup, settleDuelRound, confirmDuelLineup, availableNextDuelPlayers, type DuelRoster } from './duelQueue';
 import { loadDuelSession, saveDuelSession, clearDuelSession, type DuelSession } from './duelSessionPersistence';
 
@@ -139,7 +138,12 @@ export default function DuelApp() {
   // Initialize after hydration to avoid a server/client rendering mismatch.
   const [duelThemeId, setDuelThemeId] = useState<string | null>(null);
   const theme = getAppearanceTheme(duelThemeId || ui?.appearanceThemeId);
-  const settingsColors = `${theme.modal.container} ${theme.border.default}`;
+  // Keep the timer and appearance dropdowns on the SAME themed surface.
+  // Ice's pale tile color has poor contrast for text; Matrix uses a darker
+  // green/black input rather than the generic Radix navy select.
+  const isIceSelect = theme.meta.id === 'theme.ice';
+  const isMatrixSelect = theme.meta.id === 'theme.matrix';
+  const settingsColors = `${isIceSelect || isMatrixSelect ? theme.app.panel : theme.board.emptyCell} ${theme.app.text}`;
   // Theme button.primary is unset for many themes. Wordrama's actual
   // per-theme action button styling lives in app.actionButton.
   const themeButtonClass = `${theme.app.actionButton || theme.button.primary} font-bold`;
@@ -148,11 +152,34 @@ export default function DuelApp() {
   // the active theme even after the portal is moved above the dialog.
   const themeClassColor = (classes: string, prefix: 'bg' | 'text' | 'border') =>
     classes.match(new RegExp(`(?:^|\\s)${prefix}-\\[(#[0-9a-fA-F]{3,8})\\]`))?.[1];
-  const settingsSelectStyle = {
-    backgroundColor: themeClassColor(theme.modal.container, 'bg') || themeClassColor(theme.app.panel, 'bg') || undefined,
-    color: themeClassColor(theme.modal.container, 'text') || themeClassColor(theme.app.panel, 'text') || undefined,
-    borderColor: themeClassColor(theme.border.default, 'border') || undefined,
+  const themedBorderHex: Record<string, string> = {
+    'theme.midnight': '#0ea5e9', // sky-500
+    'theme.cyberpunk': '#e879f9', // fuchsia-400
+    'theme.miami-vice': '#67e8f9', // cyan-300
+    'theme.galaxy': '#a78bfa', // violet-400
+    'theme.lava': '#f97316', // orange-500
+    'theme.cabin': '#b45309', // amber-700
+    'theme.arcade': '#3b82f6', // blue-500
+    'theme.synthwave': '#f472b6', // pink-400
+    'theme.empire': '#dc2626', // red-600
+    'theme.matrix': '#22c55e', // green-500, same as Matrix modal outline
   };
+  const settingsSelectStyle = {
+    backgroundColor: isIceSelect ? '#42647A' : isMatrixSelect ? '#020402' :
+      themeClassColor(theme.board.emptyCell, 'bg') || themeClassColor(theme.app.panel, 'bg') || undefined,
+    color: isIceSelect ? '#E6F2F5' : isMatrixSelect ? '#bbf7d0' :
+      themeClassColor(theme.board.emptyCell, 'text') || themeClassColor(theme.app.panel, 'text') || undefined,
+    borderColor: isIceSelect ? '#36566B' : themedBorderHex[theme.meta.id] ||
+      themeClassColor(theme.board.emptyCell, 'border') ||
+      themeClassColor(theme.app.panel, 'border') || undefined,
+  };
+  // Items in BOTH Radix menus share the same focus color, avoiding the
+  // platform-supplied light-blue hover of an HTML <select> on Windows.
+  const settingsSelectItemClass = isIceSelect
+    ? 'hover:!bg-[#1e293b] focus-visible:!bg-[#1e293b] hover:!text-white focus-visible:!text-white'
+    : isMatrixSelect
+      ? 'hover:!bg-[#14532d] focus-visible:!bg-[#14532d] hover:!text-green-100 focus-visible:!text-green-100'
+      : 'hover:!bg-black/20 focus-visible:!bg-black/20 dark:hover:!bg-white/15 dark:focus-visible:!bg-white/15 hover:!text-inherit focus-visible:!text-inherit';
   const themeSwitchClass = 'data-[state=checked]:bg-yellow-400 data-[state=unchecked]:bg-slate-500';
   const themeLogo = theme.branding?.logoSrc || '/images/wordrama-logo.png';
   const { data: billing, isLoading: billingLoading, isError: billingError } = useGetCurrentSubscriptionQuery(undefined, { skip: !user, refetchOnMountOrArgChange: true });
@@ -182,7 +209,11 @@ export default function DuelApp() {
           (!item.starts_at || new Date(item.starts_at).getTime() <= Date.now()) &&
           (!item.expires_at || new Date(item.expires_at).getTime() > Date.now())
         ));
-      setDuelThemeId(selected && entitled ? selected.meta.id : null);
+      const restoredId = selected && entitled ? selected.meta.id : null;
+      setDuelThemeId(restoredId);
+      // MainLayout's navbar and footer use the shared Redux theme, not Duel's
+      // local preference. Keep both in sync when a host returns to Duel.
+      if (restoredId) dispatch(setWordleGameUiState({ appearanceThemeId: restoredId }));
     } catch {
       setDuelThemeId(null); // Storage restrictions must not block Duel.
     }
@@ -203,6 +234,8 @@ export default function DuelApp() {
   const [broadcast, setBroadcast] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsMessage, setSettingsMessage] = useState('');
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const [timerMenuOpen, setTimerMenuOpen] = useState(false);
   const [soundWin] = useSound(theme.audio?.win?.src ?? '/sounds/win.mp3', { volume: theme.audio?.win?.volume ?? 0.05 });
   const [soundLose] = useSound(theme.audio?.lose?.src ?? '/sounds/lost.mp3', { volume: theme.audio?.lose?.volume ?? 0.05 });
   const [celebrate, setCelebrate] = useState(false);
@@ -518,7 +551,11 @@ export default function DuelApp() {
       }
     } else if (next.pendingTie) {
       const remaining = getTieGuessesRemaining(next);
-      setMessage(`${next.players[0].name} solved! ${next.players[1].name} has ${remaining} ${remaining === 1 ? 'guess' : 'guesses'} left to tie.`);
+      const responder = getDuelTieResponder(next);
+      if (responder !== null) {
+        const solver = (1 - responder) as DuelSide;
+        setMessage(`${next.players[solver].name} solved! ${next.players[responder].name} has ${remaining} ${remaining === 1 ? 'guess' : 'guesses'} left to tie.`);
+      }
     } else setMessage(`${next.players[match.activeSide].name}'s guess recorded. Select a board to continue.`);
   };
   // Keep a current callback without restarting the interval for each typed key.
@@ -547,7 +584,11 @@ export default function DuelApp() {
       }
     } else if (next.pendingTie) {
       const remaining = getTieGuessesRemaining(next);
-      setMessage(`${next.players[0].name} solved! ${next.players[1].name} has ${remaining} ${remaining === 1 ? 'guess' : 'guesses'} left to tie.`);
+      const responder = getDuelTieResponder(next);
+      if (responder !== null) {
+        const solver = (1 - responder) as DuelSide;
+        setMessage(`${next.players[solver].name} solved! ${next.players[responder].name} has ${remaining} ${remaining === 1 ? 'guess' : 'guesses'} left to tie.`);
+      }
     } else {
       setMessage(`${current.players[side].name} timed out — one attempt consumed.`);
     }
@@ -799,8 +840,8 @@ export default function DuelApp() {
             Normal mode keeps boards in document flow so zoom can scroll cleanly. */}
         <div className={`duel-board-stage relative mx-auto w-full max-w-[840px] ${broadcast ? 'duel-broadcast-stage min-h-0 flex-1' : 'shrink-0'}`}>
           <div className={`${broadcast ? 'absolute inset-0 items-center' : 'relative items-start'} grid grid-cols-2 justify-items-center gap-1 sm:gap-3`}>
-            <DuelBoard match={match} side={0} selected={match.activeSide === 0} select={() => { if (!match.finished && !match.pendingTie && match.players[0].status === 'playing') setMatch({ ...match, activeSide: 0 }); }} theme={theme} revealing={revealing} showResult={match.finished && showResults && !revealing} timerActive={timerEnabled && !match.finished && match.activeSide === 0} timerSeconds={Math.ceil(timerVisible)}/>
-            <DuelBoard match={match} side={1} selected={match.activeSide === 1} select={() => { if (!match.finished && match.players[1].status === 'playing') setMatch({ ...match, activeSide: 1 }); }} theme={theme} revealing={revealing} showResult={match.finished && showResults && !revealing} timerActive={timerEnabled && !match.finished && match.activeSide === 1} timerSeconds={Math.ceil(timerVisible)}/>
+            <DuelBoard match={match} side={0} selected={match.activeSide === 0} select={() => { if (!match.finished && (!match.pendingTie || getDuelTieResponder(match) === 0) && match.players[0].status === 'playing') setMatch({ ...match, activeSide: 0 }); }} theme={theme} revealing={revealing} showResult={match.finished && showResults && !revealing} timerActive={timerEnabled && !match.finished && match.activeSide === 0} timerSeconds={Math.ceil(timerVisible)}/>
+            <DuelBoard match={match} side={1} selected={match.activeSide === 1} select={() => { if (!match.finished && (!match.pendingTie || getDuelTieResponder(match) === 1) && match.players[1].status === 'playing') setMatch({ ...match, activeSide: 1 }); }} theme={theme} revealing={revealing} showResult={match.finished && showResults && !revealing} timerActive={timerEnabled && !match.finished && match.activeSide === 1} timerSeconds={Math.ceil(timerVisible)}/>
           </div>
         </div>
         {/* Reserve the same height in broadcast view to keep the boards steady,
@@ -901,21 +942,29 @@ export default function DuelApp() {
         <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-bold">Duel Settings</h2><Button type="button" variant="default" size="sm" className={themeButtonClass} onClick={() => setSettingsOpen(false)}>Close ×</Button></div>
         <div className="space-y-2">
           <label htmlFor="duel-theme" className="block text-sm font-semibold">Appearance theme</label>
-          <Select value={duelThemeId || ui?.appearanceThemeId || 'theme.default'} onValueChange={changeTheme}>
-            <SelectTrigger id="duel-theme" className={`w-full ${settingsColors}`} style={settingsSelectStyle}>
-              <SelectValue placeholder="Select a theme" />
-            </SelectTrigger>
-            <SelectContent className={`z-[130] max-h-[min(60vh,24rem)] ${settingsColors}`} style={settingsSelectStyle}>
-              <SelectGroup>
-                <SelectLabel>Themes</SelectLabel>
-                {appearanceThemes.map(item => (
-                  <SelectItem key={item.meta.id} value={item.meta.id} className="focus:bg-black/10 dark:focus:bg-white/10 focus:text-inherit">
-                    {item.meta.name}{item.meta.availability !== 'free' ? (item.meta.entitlementKey && hasActiveEntitlement(item.meta.entitlementKey) ? ' ✨' : ' 🔒') : ''}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          <Popover modal={false} open={themeMenuOpen} onOpenChange={setThemeMenuOpen}>
+            <PopoverTrigger asChild>
+              <button id="duel-theme" type="button" aria-label="Appearance theme" aria-haspopup="listbox" aria-expanded={themeMenuOpen}
+                className={`flex h-10 w-full items-center justify-between rounded-md border px-3 py-2 text-left text-sm ${settingsColors}`}
+                style={settingsSelectStyle}>
+                <span>{appearanceThemes.find(item => item.meta.id === (duelThemeId || ui?.appearanceThemeId))?.meta.name || 'Default'}{(() => { const item = appearanceThemes.find(item => item.meta.id === (duelThemeId || ui?.appearanceThemeId)); return item && item.meta.availability !== 'free' ? (item.meta.entitlementKey && hasActiveEntitlement(item.meta.entitlementKey) ? ' ✨' : ' 🔒') : ''; })()}</span>
+                <ChevronDown className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" sideOffset={4} role="listbox" aria-label="Appearance themes"
+              className={`z-[130] box-border w-[var(--radix-popover-trigger-width)] max-h-[min(60vh,24rem)] overflow-y-auto rounded-md border p-1 shadow-lg ${settingsColors}`}
+              style={settingsSelectStyle}>
+              <div className="px-3 py-2 text-sm font-semibold">Themes</div>
+              {appearanceThemes.map(item => (
+                <button key={item.meta.id} type="button" role="option" aria-selected={item.meta.id === (duelThemeId || ui?.appearanceThemeId)}
+                  className={`flex min-h-11 w-full items-center gap-3 rounded-sm px-3 py-2 text-left text-sm outline-none ${settingsSelectItemClass}`}
+                  onClick={() => { changeTheme(item.meta.id); setThemeMenuOpen(false); }}>
+                  <span className="w-4 shrink-0">{item.meta.id === (duelThemeId || ui?.appearanceThemeId) ? '✓' : ''}</span>
+                  <span>{item.meta.name}{item.meta.availability !== 'free' ? (item.meta.entitlementKey && hasActiveEntitlement(item.meta.entitlementKey) ? ' ✨' : ' 🔒') : ''}</span>
+                </button>
+              ))}
+            </PopoverContent>
+          </Popover>
           <Link href="/marketplace/themes" className="inline-block text-sm font-semibold underline underline-offset-4">Explore premium themes</Link>
         </div>
         <div className="border-t border-current/20 pt-3" />
@@ -924,7 +973,7 @@ export default function DuelApp() {
           <Switch checked={kingOfTheHill} disabled={!!match && !match.finished && match.players.some(player => player.guesses.length > 0)} onCheckedChange={toggleKingOfTheHill} className={themeSwitchClass} />
         </div>
         <div className="flex items-center justify-between gap-3 text-sm font-semibold">
-          <div className="flex min-w-0 items-center gap-1.5"><span>Allow Ties</span><DuelSettingHelp text="Player 2 has one final chance to guess after Player 1 solves. The host can change this rule before the first guess of a match or after a match ends." /></div>
+          <div className="flex min-w-0 items-center gap-1.5"><span>Allow Ties</span><DuelSettingHelp text="Whichever player solves first sets the number of guesses the other player can use to tie. The host can change this rule before the first guess of a match or after a match ends." /></div>
           <Switch checked={allowTies} disabled={!!match && !match.finished && match.players.some(player => player.guesses.length > 0)} onCheckedChange={toggleTies} className={themeSwitchClass} />
         </div>
         <div className="border-t border-current/20 pt-3" />
@@ -934,13 +983,27 @@ export default function DuelApp() {
         </div>
         {timerEnabled && <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="duel-timer-duration" className="text-xs font-semibold">Seconds per guess</label>
-          <select id="duel-timer-duration" className={`rounded border p-2 text-sm ${settingsColors}`} style={settingsSelectStyle} disabled={timerLocked} value={timerPreset} onChange={e => {
-            const preset = e.target.value;
-            setTimerPreset(preset);
-            if (preset !== 'custom') changeTimerDuration(Number(preset));
-          }}>
-            <option value="60">60</option><option value="90">90</option><option value="120">120</option><option value="custom">Custom</option>
-          </select>
+          <Popover modal={false} open={timerMenuOpen} onOpenChange={setTimerMenuOpen}>
+            <PopoverTrigger asChild>
+              <button id="duel-timer-duration" type="button" disabled={timerLocked} aria-label="Seconds per guess" aria-haspopup="listbox" aria-expanded={timerMenuOpen}
+                className={`flex h-9 w-[112px] items-center justify-between rounded-md border px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 ${settingsColors}`}
+                style={settingsSelectStyle}>
+                <span>{timerPreset === 'custom' ? 'Custom' : timerPreset}</span>
+                <ChevronDown className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" sideOffset={4} role="listbox" aria-label="Guess timer duration"
+              className={`z-[130] box-border w-[var(--radix-popover-trigger-width)] rounded-md border p-1 shadow-lg ${settingsColors}`}
+              style={settingsSelectStyle}>
+              {['60', '90', '120', 'custom'].map(preset => (
+                <button key={preset} type="button" role="option" aria-selected={timerPreset === preset}
+                  className={`flex min-h-10 w-full items-center rounded-sm px-3 py-2 text-left text-sm outline-none ${settingsSelectItemClass}`}
+                  onClick={() => { setTimerPreset(preset); if (preset !== 'custom') changeTimerDuration(Number(preset)); setTimerMenuOpen(false); }}>
+                  {preset === 'custom' ? 'Custom' : preset}
+                </button>
+              ))}
+            </PopoverContent>
+          </Popover>
           {timerPreset === 'custom' && <input type="number" min={10} max={300} step={1} aria-label="Custom timer seconds" disabled={timerLocked} className="w-20 rounded border bg-transparent p-2 text-sm" value={timerDuration} onChange={e => {
             const seconds = Number(e.target.value);
             if (Number.isInteger(seconds) && seconds >= 10 && seconds <= 300) changeTimerDuration(seconds);
