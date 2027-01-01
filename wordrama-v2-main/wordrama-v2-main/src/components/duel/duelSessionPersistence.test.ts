@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { createDuelMatch, updateDuelDraft } from './duelEngine';
 import { createDuelRoster, enqueueDuelPlayer, settleDuelRound } from './duelQueue';
 import { clearDuelSession, isDuelSession, loadDuelSession, saveDuelSession, type DuelSession } from './duelSessionPersistence';
+import { KEYBOARD_STYLE_IDS } from '@/config/keyboardStyles';
 
 const makeStorage = () => {
   const items = new Map<string, string>();
@@ -17,6 +18,7 @@ const snapshot = (): DuelSession => ({
   names: ['Amy', 'Ben'], kingOfTheHill: true, allowTies: true,
   confettiEnabled: false, timerEnabled: true, timerDuration: 90,
   remaining: [37.25, 75.5], showResults: true,
+  keyboardStyleId: KEYBOARD_STYLE_IDS.FLAT, colorblindMode: false, darkMode: 'light',
 });
 
 describe('Duel browser session recovery', () => {
@@ -25,6 +27,29 @@ describe('Duel browser session recovery', () => {
     const original = snapshot();
     expect(saveDuelSession(storage, 'host-a', original)).toBe(true);
     expect(loadDuelSession(storage, 'host-a')).toEqual(original);
+  });
+  test('persists keyboard style, colorblind and dark mode with the match', () => {
+    const storage = makeStorage();
+    const initial = { ...snapshot(), keyboardStyleId: KEYBOARD_STYLE_IDS.RAISED, colorblindMode: true, darkMode: 'dark' as const };
+    expect(saveDuelSession(storage, 'host-a', initial)).toBe(true);
+    expect(loadDuelSession(storage, 'host-a')).toEqual(initial);
+  });
+  test('rejects legacy version-1 snapshots without the required appearance fields', () => {
+    const storage = makeStorage();
+    const original = snapshot();
+    const legacy = { ...original } as Record<string, unknown>;
+    delete legacy.keyboardStyleId;
+    delete legacy.colorblindMode;
+    delete legacy.darkMode;
+    storage.setItem('host-a', JSON.stringify({ version: 1, savedAt: Date.now(), session: legacy }));
+    expect(loadDuelSession(storage, 'host-a')).toBeNull();
+    expect(isDuelSession(legacy)).toBe(false);
+  });
+  test('rejects invalid saved appearance settings', () => {
+    const initial = snapshot();
+    expect(isDuelSession({ ...initial, keyboardStyleId: 'keyboard-style.unknown' })).toBe(false);
+    expect(isDuelSession({ ...initial, colorblindMode: 'yes' })).toBe(false);
+    expect(isDuelSession({ ...initial, darkMode: 'auto' })).toBe(false);
   });
   test('keeps sessions isolated by signed-in host key', () => {
     const storage = makeStorage();
