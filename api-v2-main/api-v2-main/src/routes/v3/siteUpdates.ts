@@ -37,14 +37,14 @@ function dbError(res: Response, error: {code?: string; message?: string}) {
 }
 export async function publishedSiteUpdates(_req: Request, res: Response) {
   res.setHeader('Cache-Control', 'no-store');
-  const {data,error} = await db.from(table).select(fields).eq('status','PUBLISHED').order('date',{ascending:false}).order('slug');
+  const {data,error} = await db.from(table).select(fields).eq('status','PUBLISHED').order('date',{ascending:false}).order('published_at',{ascending:false,nullsFirst:false}).order('slug');
   if (error) { res.setHeader('Cache-Control','no-store'); return dbError(res,error); }
   return respond(res,data ?? []);
 }
 export const siteUpdatesAdminRouter = Router();
 siteUpdatesAdminRouter.use((_req,res,next) => { res.setHeader('Cache-Control','private, no-store'); next(); });
 siteUpdatesAdminRouter.get('/', requireAdminPermission('content:read'), async (_req,res) => {
-  const {data,error} = await db.from(table).select('*').order('date',{ascending:false}).order('slug');
+  const {data,error} = await db.from(table).select('*').order('date',{ascending:false}).order('published_at',{ascending:false,nullsFirst:false}).order('slug');
   return error ? dbError(res,error) : respond(res,data ?? []);
 });
 siteUpdatesAdminRouter.post('/', requireAdminPermission('content:write'), async (req: ApiRequest,res) => {
