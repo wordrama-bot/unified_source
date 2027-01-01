@@ -67,6 +67,27 @@ export function getThemePresentation(theme: AppearanceTheme) {
  * EXISTING surfaces, not an independent palette or a theme-ID lookup table.
  * For the default light/dark appearance, keep the existing Radix hover rules.
  */
+/**
+ * Return only the base background tokens from an action button, preserving the
+ * original Tailwind utilities (including gradient base utilities). This does
+ * not invent or resolve colors and works equally for named and arbitrary bg.
+ * Hover/active utilities are intentionally excluded: they are not the on-state.
+ */
+export function getThemeActionBackgroundClasses(theme: AppearanceTheme): string {
+  return theme.app.actionButton
+    .split(/\s+/)
+    .filter((part) => part.startsWith('bg-'))
+    .join(' ');
+}
+
+/**
+ * Settings color contract for new themes:
+ * A = the page's BASE color (not its entire gradient), B = gameSurface base.
+ * Existing themes use a bg-[#hex] token for B, and either bg-[#hex] or a
+ * radial/linear gradient with a hex first stop for A. Gradient themes may
+ * include a solid fallback. Defaults keep their light/dark Tailwind tokens.
+ * This contract is tested rather than silently guessing unrecognized colors.
+ */
 export function getThemeControlPresentation(theme: AppearanceTheme) {
   const { gamePageBackgroundColor, gamePanelBackgroundColor, gameSurfaceBorderColor } =
     getThemePresentation(theme);
@@ -98,5 +119,6 @@ export function getThemeControlPresentation(theme: AppearanceTheme) {
     hoverVars,
     switchVars,
     themedSwitch: Boolean(panelBackgroundColor && controlBackgroundColor),
+    activeTrackClassName: getThemeActionBackgroundClasses(theme),
   };
 }

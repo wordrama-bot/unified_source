@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { appearanceThemes } from './themes';
-import { getThemePresentation, getThemeControlPresentation } from './themePresentation';
+import { getThemePresentation, getThemeControlPresentation, getThemeActionBackgroundClasses } from './themePresentation';
 
 // Independent reference implementation copied from regular Wordrama before
 // extraction. Deliberately not imported from the shared resolver.
@@ -103,5 +103,69 @@ describe('shared theme control A/B rules', () => {
       const result = getThemeControlPresentation(theme);
       expect(result.hoverVars['--wr-option-hover']).toBe(result.panelBackgroundColor);
     }
+  });
+});
+
+/** A new theme must use colors the current shared settings resolver understands.
+ * This tests the FULL configured set instead of special-casing theme IDs.
+ * If the theme contract expands, update this validator and its resolver
+ * together rather than silently falling back to generic/slate colors.
+ */
+function validateThemeColorContract(theme: (typeof appearanceThemes)[number]): string[] {
+  const errors: string[] = [];
+  if (theme.meta.id === 'theme.default') {
+    if (!theme.app.background.includes('dark:') || !theme.app.panel.includes('dark:')) {
+      errors.push('Default requires explicit light/dark theme tokens');
+    }
+    return errors;
+  }
+  const resolved = getThemePresentation(theme);
+  if (!resolved.gamePageBackgroundColor) errors.push('Missing supported page base color A');
+  if (!resolved.gamePanelBackgroundColor) errors.push('Missing supported game-surface base color B');
+  if (!theme.app.panel.trim()) errors.push('Missing settings panel classes');
+  if (!theme.app.text.trim()) errors.push('Missing theme foreground classes');
+  if (!theme.app.actionButton.trim()) errors.push('Missing button classes');
+  if (!getThemeActionBackgroundClasses(theme)) errors.push('Missing supported action-button background');
+  if (!theme.app.gameSurface.match(/(?:^|\s)border-(?:\[[^\]]+\]|[a-z]+-\d{2,3})(?:\s|$)/)) {
+    errors.push('Missing supported game-surface border class');
+  }
+  return errors;
+}
+
+describe('theme contract guardrails for current and future themes', () => {
+  test('every configured theme meets the shared control color contract', () => {
+    for (const theme of appearanceThemes) {
+      expect(validateThemeColorContract(theme)).toEqual([]);
+    }
+  });
+
+  test('every named theme exposes its exact action-button background utilities', () => {
+    for (const theme of appearanceThemes) {
+      const original = theme.app.actionButton.split(/\s+/)
+        .filter((part) => part.startsWith('bg-')).join(' ');
+      expect(getThemeActionBackgroundClasses(theme)).toBe(original);
+      expect(getThemeControlPresentation(theme).activeTrackClassName).toBe(original);
+    }
+  });
+
+  test('base color A for gradients is explicit and does not flatten UI gradients', () => {
+    for (const id of ['theme.pirate', 'theme.arcade', 'theme.synthwave']) {
+      const theme = appearanceThemes.find(t => t.meta.id === id)!;
+      expect(theme.app.background).toContain('gradient');
+      expect(getThemePresentation(theme).gamePageBackgroundColor).toMatch(/^#[0-9a-fA-F]{6}$/);
+      expect(getThemeControlPresentation(theme).panelBackgroundColor)
+        .toBe(getThemePresentation(theme).gamePageBackgroundColor);
+    }
+  });
+
+  test('invalid future theme config fails validation rather than silently falling back', () => {
+    const valid = appearanceThemes.find(t => t.meta.id === 'theme.rose-gold')!;
+    const broken = { ...valid, app: { ...valid.app,
+      background: 'bg-violet-700', gameSurface: 'bg-violet-950 border-violet-300',
+      actionButton: 'text-white' } };
+    const errors = validateThemeColorContract(broken);
+    expect(errors).toContain('Missing supported page base color A');
+    expect(errors).toContain('Missing supported game-surface base color B');
+    expect(errors).toContain('Missing supported action-button background');
   });
 });

@@ -2790,7 +2790,7 @@ const activeSolution = isCustom
                     <Switch
                       data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
                       style={themeControls.switchVars as React.CSSProperties}
-                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
+                      activeTrackClassName={themeControls.themedSwitch ? themeControls.activeTrackClassName : undefined}
                       id="theme"
                       checked={resolvedTheme === 'dark'}
                       onCheckedChange={(checked) => setTheme(checked ? 'dark' : 'light')}
@@ -2807,7 +2807,7 @@ const activeSolution = isCustom
                     <Switch
                       data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
                       style={themeControls.switchVars as React.CSSProperties}
-                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
+                      activeTrackClassName={themeControls.themedSwitch ? themeControls.activeTrackClassName : undefined}
                       id="colorblindMode"
                       checked={gameUiState.colorblindMode || false}
                       onCheckedChange={(checked) => handleColorblindModeEnabled(checked)}
@@ -2824,7 +2824,7 @@ const activeSolution = isCustom
                     <Switch
                       data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
                       style={themeControls.switchVars as React.CSSProperties}
-                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
+                      activeTrackClassName={themeControls.themedSwitch ? themeControls.activeTrackClassName : undefined}
                       id="showCurrentStreak"
                       checked={gameUiState.showCurrentStreak ?? false}
                       onCheckedChange={handleShowCurrentStreak}
@@ -2841,7 +2841,7 @@ const activeSolution = isCustom
                     <Switch
                       data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
                       style={themeControls.switchVars as React.CSSProperties}
-                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
+                      activeTrackClassName={themeControls.themedSwitch ? themeControls.activeTrackClassName : undefined}
                       id="streamerModeEnabled"
                       checked={gameUiState.streamerModeEnabled || false}
                       onCheckedChange={(checked) =>
@@ -2860,7 +2860,7 @@ const activeSolution = isCustom
                     <Switch
                       data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
                       style={themeControls.switchVars as React.CSSProperties}
-                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
+                      activeTrackClassName={themeControls.themedSwitch ? themeControls.activeTrackClassName : undefined}
                       id="speedRunModeEnabled"
                       checked={gameUiState.speedRunModeEnabled || false}
                       onCheckedChange={(checked) => handleSpeedRunEnabled(checked)}
@@ -2877,7 +2877,7 @@ const activeSolution = isCustom
                     <Switch
                       data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
                       style={themeControls.switchVars as React.CSSProperties}
-                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
+                      activeTrackClassName={themeControls.themedSwitch ? themeControls.activeTrackClassName : undefined}
                       id="startWithLastSolve"
                       checked={gameUiState.startWithLastSolve ?? false}
                       onCheckedChange={(checked) =>
@@ -2896,7 +2896,7 @@ const activeSolution = isCustom
                     <Switch
                       data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
                       style={themeControls.switchVars as React.CSSProperties}
-                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
+                      activeTrackClassName={themeControls.themedSwitch ? themeControls.activeTrackClassName : undefined}
                       id="allowBlankSpaces"
                       checked={gameUiState.allowBlankSpaces ?? false}
                       onCheckedChange={(checked) =>
@@ -2915,7 +2915,7 @@ const activeSolution = isCustom
                     <Switch
                       data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
                       style={themeControls.switchVars as React.CSSProperties}
-                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
+                      activeTrackClassName={themeControls.themedSwitch ? themeControls.activeTrackClassName : undefined}
                       id="swapDeleteAndEnter"
                       checked={gameUiState.swapDeleteAndEnter || false}
                       onCheckedChange={(checked) => handleSwapDeleteAndEnter(checked)}
@@ -2932,7 +2932,7 @@ const activeSolution = isCustom
                     <Switch
                       data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
                       style={themeControls.switchVars as React.CSSProperties}
-                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
+                      activeTrackClassName={themeControls.themedSwitch ? themeControls.activeTrackClassName : undefined}
                       id="confettiEnabled"
                       checked={gameUiState.confettiEnabled || false}
                       onCheckedChange={(checked) => handleConfettiEnabled(checked)}
@@ -2949,7 +2949,7 @@ const activeSolution = isCustom
                     <Switch
                       data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
                       style={themeControls.switchVars as React.CSSProperties}
-                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
+                      activeTrackClassName={themeControls.themedSwitch ? themeControls.activeTrackClassName : undefined}
                       id="gameSoundEnabled"
                       checked={gameUiState.gameSoundEnabled || false}
                       onCheckedChange={(checked) =>
