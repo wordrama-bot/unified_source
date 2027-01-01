@@ -1,5 +1,6 @@
 import type { DuelMatch } from './duelEngine';
 import type { DuelRoster } from './duelQueue';
+import { KEYBOARD_STYLE_IDS, type KeyboardStyleId } from '@/config/keyboardStyles';
 
 /** Versioned, account-scoped, browser-only host snapshot. No server writes. */
 export type DuelSession = {
@@ -13,10 +14,13 @@ export type DuelSession = {
   timerDuration: number;
   remaining: [number, number];
   showResults: boolean;
+  keyboardStyleId: KeyboardStyleId;
+  colorblindMode: boolean;
+  darkMode: 'light' | 'dark';
 };
 
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-const VERSION = 1;
+const VERSION = 2;
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isString = (v: unknown): v is string => typeof v === 'string';
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
@@ -59,6 +63,9 @@ export function isDuelSession(value: unknown): value is DuelSession {
       !isBool(value.showResults) || !isUInt(value.timerDuration) ||
       value.timerDuration < 10 || value.timerDuration > 300 ||
       !isPair(value.remaining, v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 300)) return false;
+  if (!Object.values(KEYBOARD_STYLE_IDS).includes(value.keyboardStyleId as KeyboardStyleId)) return false;
+  if (!isBool(value.colorblindMode)) return false;
+  if (value.darkMode !== 'light' && value.darkMode !== 'dark') return false;
   return true;
 }
 
