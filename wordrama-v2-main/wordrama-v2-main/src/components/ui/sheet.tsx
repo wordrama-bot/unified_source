@@ -128,11 +128,11 @@ SheetFooter.displayName = "SheetFooter"
 
 const SheetTitle = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Title>,
-  React.ComponentPropsWithoutRef<typeof SheetPrimitive.Title>
->(({ className, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof SheetPrimitive.Title> & { themedColor?: boolean }
+>(({ className, themedColor = false, ...props }, ref) => (
   <SheetPrimitive.Title
     ref={ref}
-    className={cn("text-lg font-semibold text-slate-950 dark:text-slate-50", className)}
+    className={cn(themedColor ? "text-lg font-semibold" : "text-lg font-semibold text-slate-950 dark:text-slate-50", className)}
     {...props}
   />
 ))
@@ -140,11 +140,11 @@ SheetTitle.displayName = SheetPrimitive.Title.displayName
 
 const SheetDescription = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Description>,
-  React.ComponentPropsWithoutRef<typeof SheetPrimitive.Description>
->(({ className, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof SheetPrimitive.Description> & { themedColor?: boolean }
+>(({ className, themedColor = false, ...props }, ref) => (
   <SheetPrimitive.Description
     ref={ref}
-    className={cn("text-sm text-slate-500 dark:text-slate-400", className)}
+    className={cn(themedColor ? "text-sm" : "text-sm text-slate-500 dark:text-slate-400", className)}
     {...props}
   />
 ))

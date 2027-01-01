@@ -1,0 +1,35 @@
+/* Wordrama shared themed options — applies only where the theme resolver
+   supplied --wr-option-hover. Default light/dark menus retain Radix styling.
+   Target role+state on the menu container so dynamic Word Pack options and
+   locked option classNames cannot accidentally override the theme. */
+[data-wr-themed-options] [role="option"]:is(:hover, :focus-visible, [data-highlighted]),
+[data-wr-themed-options] [role="option"][data-state="checked"]:hover {
+  background-color: var(--wr-option-hover) !important;
+  color: inherit !important;
+}
+
+/* Theme switches use the existing game-surface B when off, and page A
+   when on. No per-theme color rules. The Default theme is left untouched. */
+[data-wr-theme-switch][data-state="unchecked"] {
+  background-color: var(--wr-toggle-unchecked) !important;
+}
+[data-wr-theme-switch][data-state="checked"] {
+  background-color: var(--wr-toggle-checked) !important;
+}
+
+/* The track keeps the universal A/B rule. Its border and moving thumb use
+   the theme foreground inherited from the settings panel. This overrides the
+   generic dark-mode slate thumb without introducing another theme palette. */
+[data-wr-theme-switch] {
+  border-color: currentColor !important;
+}
+[data-wr-theme-switch] > span[data-state] {
+  background-color: currentColor !important;
+}
+
+
+/* The checked track visibly uses the theme's actual action-button background.
+   All themes use the same rule. The off track stays exactly as before. */
+[data-wr-theme-switch][data-state="checked"] > [data-wr-switch-active-track] {
+  display: block;
+}

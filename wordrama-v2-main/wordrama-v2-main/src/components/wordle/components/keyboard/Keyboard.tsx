@@ -98,6 +98,7 @@ export const Keyboard = ({
         {['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'].map((key) => (
           <Key
             appearanceThemeId={appearanceThemeId}
+            width={53.2}
             value={key}
             key={key}
             onClick={onClick}
