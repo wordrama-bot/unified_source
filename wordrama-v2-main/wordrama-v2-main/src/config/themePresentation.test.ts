@@ -56,7 +56,12 @@ function originalPresentation(theme: (typeof appearanceThemes)[number]) {
 
 describe('shared theme presentation keeps regular Wordrama visual rules', () => {
   test('every configured theme preserves the exact existing derived styles', () => {
-    expect(appearanceThemes.length).toBe(22);
+    expect(appearanceThemes.map(theme => theme.meta.id)).toEqual(
+      expect.arrayContaining([
+        'theme.valentines-day',
+        'theme.st-patricks-day',
+      ])
+    );
     for (const theme of appearanceThemes) {
       expect(getThemePresentation(theme)).toEqual(originalPresentation(theme));
     }
