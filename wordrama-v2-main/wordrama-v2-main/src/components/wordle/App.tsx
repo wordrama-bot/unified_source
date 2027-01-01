@@ -1,4 +1,5 @@
 import './App.css'
+import '@/config/themeControls.css'
 
 //import { getAppInsights } from '@/utils/appInsights';
 import useSound from 'use-sound';
@@ -13,6 +14,7 @@ import { AlertContainer } from './components/alerts/AlertContainer'
 import { Grid } from './components/grid/Grid'
 import { Keyboard } from './components/keyboard/Keyboard'
 import { getAppearanceTheme } from '@/config/themes';
+import { getThemePresentation, getThemeControlPresentation } from '@/config/themePresentation';
 import { appearanceThemes } from '@/config/themes';
 import { KEYBOARD_STYLES, KEYBOARD_STYLE_IDS } from '@/config/keyboardStyles';
 import { InfoModal } from './components/modals/InfoModal'
@@ -526,73 +528,15 @@ function App(){
     gameUiState?.appearanceThemeId
   );
 
-  const gameSurfaceThemeClasses = appearanceTheme.app.gameSurface
-  const gamePanelTextColor =
-    appearanceTheme.app.panel.match(
-      /(?:^|\s)text-\[(#[0-9a-fA-F]{3,8})\]/
-    )?.[1];
-  const dropdownTextThemeClasses = appearanceTheme.app.panel
-    .split(/\s+/)
-    .filter((className) => className.startsWith('text-'))
-    .join(' ');
-  const gamePanelBackgroundColor = (() => {
-    const backgroundClass = appearanceTheme.app.gameSurface
-      .split(/\s+/)
-      .find((className) => /^bg-\[#[0-9a-fA-F]{3,8}\]$/.test(className));
-
-    return backgroundClass
-      ? backgroundClass.slice(4, -1)
-      : undefined;
-  })();
-  const gamePageBackgroundColor = (() => {
-    const background = appearanceTheme.app.background;
-
-    // Prefer explicitly defined solid background colors.
-    const solidColor = background.match(
-      /bg-\[(#[0-9a-fA-F]{3,8})\]/
-    );
-
-    if (solidColor) {
-      return solidColor[1];
-    }
-
-    // Fall back to the first color of a gradient.
-    const gradientColor = background.match(
-      /(?:radial|linear)-gradient\([^,]+,(#[0-9a-fA-F]{3,8})_/
-    );
-
-    return gradientColor?.[1];
-  })();
-  const gameSurfaceBorderColor = (() => {
-    const borderClass = appearanceTheme.app.gameSurface
-      .split(/\s+/)
-      .find((className) =>
-        /^border-\[#[0-9a-fA-F]{3,8}\]$/.test(className)
-      );
-
-    if (borderClass) {
-      return borderClass.slice(8, -1);
-    }
-
-    const namedColors: Record<string, string> = {
-      'border-red-500': '#ef4444',
-      'border-orange-500': '#f97316',
-      'border-yellow-500': '#eab308',
-      'border-purple-500': '#a855f7',
-      'border-blue-500': '#3b82f6',
-      'border-cyan-500': '#06b6d4',
-      'border-green-500': '#22c55e',
-      'border-pink-500': '#ec4899',
-    };
-
-    const namedBorder = appearanceTheme.app.gameSurface
-      .split(/\s+/)
-      .find((className) => namedColors[className]);
-
-    return namedBorder
-      ? namedColors[namedBorder]
-      : undefined;
-  })();
+  const {
+    gameSurfaceThemeClasses, gamePanelTextColor, dropdownTextThemeClasses,
+    gamePanelBackgroundColor, gamePageBackgroundColor, gameSurfaceBorderColor,
+  } = getThemePresentation(appearanceTheme);
+  const themeControls = getThemeControlPresentation(appearanceTheme);
+  const isNamedAppearance = appearanceTheme.meta.id !== 'theme.default';
+  const themeSheetTitleClasses = appearanceTheme.modal.title === 'text-text dark:text-darkText' && isNamedAppearance
+    ? appearanceTheme.app.text
+    : appearanceTheme.modal.title;
   const gameActionButtonThemeClasses = appearanceTheme.app.actionButton
   const pageBackgroundThemeClasses =
     appearanceTheme.app.background
@@ -2553,10 +2497,10 @@ const activeSolution = isCustom
               }}
             >
               <SheetHeader>
-                <SheetTitle className={appearanceTheme.modal.title}>
+                <SheetTitle className={themeSheetTitleClasses} themedColor={isNamedAppearance}>
                   Game Settings
                 </SheetTitle>
-                <SheetDescription>
+                <SheetDescription className={isNamedAppearance ? appearanceTheme.app.text : undefined} themedColor={isNamedAppearance}>
                   Customise your game
                 </SheetDescription>
               </SheetHeader>
@@ -2577,15 +2521,19 @@ const activeSolution = isCustom
                       >
                         <SelectTrigger
                           id="gameMode"
-                          style={{ backgroundColor: gamePanelBackgroundColor }}
+                          className={themeControls.controlBorderClasses}
+                          style={{ backgroundColor: themeControls.controlBackgroundColor ?? gamePanelBackgroundColor, borderColor: themeControls.controlBorderColor }}
                         >
                           <SelectValue placeholder="Select a game mode" />
                         </SelectTrigger>
                         <SelectContent
-                          className={dropdownTextThemeClasses}
+                          className={`${dropdownTextThemeClasses} ${themeControls.controlBorderClasses}`}
+                          data-wr-themed-options={themeControls.hoverVars['--wr-option-hover'] ? '' : undefined}
                           style={{
-                            backgroundColor: gamePanelBackgroundColor,
+                            backgroundColor: themeControls.controlBackgroundColor ?? gamePanelBackgroundColor,
+                          borderColor: themeControls.controlBorderColor,
                             color: gamePanelTextColor,
+                            ...themeControls.hoverVars,
                           }}
                         >
                           <SelectGroup>
@@ -2632,15 +2580,19 @@ const activeSolution = isCustom
                       >
                         <SelectTrigger
                           id="wordPack"
-                          style={{ backgroundColor: gamePanelBackgroundColor }}
+                          className={themeControls.controlBorderClasses}
+                          style={{ backgroundColor: themeControls.controlBackgroundColor ?? gamePanelBackgroundColor, borderColor: themeControls.controlBorderColor }}
                         >
                           <SelectValue placeholder="Select a word pack" />
                         </SelectTrigger>
                         <SelectContent
-                          className={dropdownTextThemeClasses}
+                          className={`${dropdownTextThemeClasses} ${themeControls.controlBorderClasses}`}
+                          data-wr-themed-options={themeControls.hoverVars['--wr-option-hover'] ? '' : undefined}
                           style={{
-                            backgroundColor: gamePanelBackgroundColor,
+                            backgroundColor: themeControls.controlBackgroundColor ?? gamePanelBackgroundColor,
+                          borderColor: themeControls.controlBorderColor,
                             color: gamePanelTextColor,
+                            ...themeControls.hoverVars,
                           }}
                         >
                           <SelectGroup>
@@ -2717,16 +2669,21 @@ const activeSolution = isCustom
                   >
                     <SelectTrigger
                       id="appearanceTheme"
-                      style={{ backgroundColor: gamePanelBackgroundColor }}
+                      className={themeControls.controlBorderClasses}
+                      style={{ backgroundColor: themeControls.controlBackgroundColor ?? gamePanelBackgroundColor, borderColor: themeControls.controlBorderColor }}
                     >
                       <SelectValue placeholder="Select a theme" />
                     </SelectTrigger>
 
                     <SelectContent
-                      className={dropdownTextThemeClasses}
+                      className={`${dropdownTextThemeClasses} ${themeControls.controlBorderClasses}`}
+                          data-wr-themed-options={themeControls.hoverVars['--wr-option-hover'] ? '' : undefined}
                       style={{
-                        backgroundColor: gamePanelBackgroundColor,
+                        backgroundColor: themeControls.controlBackgroundColor ?? gamePanelBackgroundColor,
+                          borderColor: themeControls.controlBorderColor,
                         color: gamePanelTextColor,
+
+                        ...themeControls.hoverVars,
                       }}
                     >
                       <SelectGroup>
@@ -2784,16 +2741,21 @@ const activeSolution = isCustom
                   >
                     <SelectTrigger
                       id="keyboardStyle"
-                      style={{ backgroundColor: gamePanelBackgroundColor }}
+                      className={themeControls.controlBorderClasses}
+                      style={{ backgroundColor: themeControls.controlBackgroundColor ?? gamePanelBackgroundColor, borderColor: themeControls.controlBorderColor }}
                     >
                       <SelectValue placeholder="Select a keyboard style" />
                     </SelectTrigger>
 
                     <SelectContent
-                      className={dropdownTextThemeClasses}
+                      className={`${dropdownTextThemeClasses} ${themeControls.controlBorderClasses}`}
+                          data-wr-themed-options={themeControls.hoverVars['--wr-option-hover'] ? '' : undefined}
                       style={{
-                        backgroundColor: gamePanelBackgroundColor,
+                        backgroundColor: themeControls.controlBackgroundColor ?? gamePanelBackgroundColor,
+                          borderColor: themeControls.controlBorderColor,
                         color: gamePanelTextColor,
+
+                        ...themeControls.hoverVars,
                       }}
                     >
                       <SelectGroup>
@@ -2826,6 +2788,9 @@ const activeSolution = isCustom
                     />
 
                     <Switch
+                      data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
+                      style={themeControls.switchVars as React.CSSProperties}
+                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
                       id="theme"
                       checked={resolvedTheme === 'dark'}
                       onCheckedChange={(checked) => setTheme(checked ? 'dark' : 'light')}
@@ -2840,6 +2805,9 @@ const activeSolution = isCustom
                     />
 
                     <Switch
+                      data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
+                      style={themeControls.switchVars as React.CSSProperties}
+                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
                       id="colorblindMode"
                       checked={gameUiState.colorblindMode || false}
                       onCheckedChange={(checked) => handleColorblindModeEnabled(checked)}
@@ -2854,6 +2822,9 @@ const activeSolution = isCustom
                     />
 
                     <Switch
+                      data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
+                      style={themeControls.switchVars as React.CSSProperties}
+                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
                       id="showCurrentStreak"
                       checked={gameUiState.showCurrentStreak ?? false}
                       onCheckedChange={handleShowCurrentStreak}
@@ -2868,6 +2839,9 @@ const activeSolution = isCustom
                     />
 
                     <Switch
+                      data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
+                      style={themeControls.switchVars as React.CSSProperties}
+                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
                       id="streamerModeEnabled"
                       checked={gameUiState.streamerModeEnabled || false}
                       onCheckedChange={(checked) =>
@@ -2884,6 +2858,9 @@ const activeSolution = isCustom
                     />
 
                     <Switch
+                      data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
+                      style={themeControls.switchVars as React.CSSProperties}
+                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
                       id="speedRunModeEnabled"
                       checked={gameUiState.speedRunModeEnabled || false}
                       onCheckedChange={(checked) => handleSpeedRunEnabled(checked)}
@@ -2898,6 +2875,9 @@ const activeSolution = isCustom
                     />
 
                     <Switch
+                      data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
+                      style={themeControls.switchVars as React.CSSProperties}
+                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
                       id="startWithLastSolve"
                       checked={gameUiState.startWithLastSolve ?? false}
                       onCheckedChange={(checked) =>
@@ -2914,6 +2894,9 @@ const activeSolution = isCustom
                     />
 
                     <Switch
+                      data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
+                      style={themeControls.switchVars as React.CSSProperties}
+                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
                       id="allowBlankSpaces"
                       checked={gameUiState.allowBlankSpaces ?? false}
                       onCheckedChange={(checked) =>
@@ -2930,6 +2913,9 @@ const activeSolution = isCustom
                     />
 
                     <Switch
+                      data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
+                      style={themeControls.switchVars as React.CSSProperties}
+                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
                       id="swapDeleteAndEnter"
                       checked={gameUiState.swapDeleteAndEnter || false}
                       onCheckedChange={(checked) => handleSwapDeleteAndEnter(checked)}
@@ -2944,6 +2930,9 @@ const activeSolution = isCustom
                     />
 
                     <Switch
+                      data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
+                      style={themeControls.switchVars as React.CSSProperties}
+                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
                       id="confettiEnabled"
                       checked={gameUiState.confettiEnabled || false}
                       onCheckedChange={(checked) => handleConfettiEnabled(checked)}
@@ -2958,6 +2947,9 @@ const activeSolution = isCustom
                     />
 
                     <Switch
+                      data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined}
+                      style={themeControls.switchVars as React.CSSProperties}
+                      activeTrackClassName={themeControls.themedSwitch ? appearanceTheme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined}
                       id="gameSoundEnabled"
                       checked={gameUiState.gameSoundEnabled || false}
                       onCheckedChange={(checked) =>
@@ -3110,10 +3102,10 @@ const activeSolution = isCustom
               }}
             >
               <SheetHeader>
-                <SheetTitle className={appearanceTheme.modal.title}>
+                <SheetTitle className={themeSheetTitleClasses} themedColor={isNamedAppearance}>
                   Game History
                 </SheetTitle>
-                <SheetDescription>
+                <SheetDescription className={isNamedAppearance ? appearanceTheme.app.text : undefined} themedColor={isNamedAppearance}>
                   {
                     !isErrorLast30Games && isLoadingLast30Games && 'Loading...'
                   }

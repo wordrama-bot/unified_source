@@ -15,8 +15,10 @@ import { useAuth } from '@/providers/auth-provider';
 import { getWordleGameUiState } from '@/redux/ui/helpers';
 import { useGetCurrentSubscriptionQuery, useGetMyEntitlementsQuery, useGetWordleWordPackQuery, useUpdateSettingsMutation } from '@/redux/api/wordrama';
 import { appearanceThemes, getAppearanceTheme } from '@/config/themes';
+import { getThemePresentation, getThemeControlPresentation } from '@/config/themePresentation';
 import '@/components/wordle/index.css';
 import './duelLayout.css';
+import '@/config/themeControls.css';
 import { WinCelebration } from '@/components/wordle/components/celebrations/WinCelebration';
 import { REVEAL_TIME_MS } from '@/components/wordle/constants/settings';
 import { createDuelMatch, getDuelFeedback, getDuelTieResponder, getTieGuessesRemaining, submitDuelGuess, timeoutDuelGuess, updateDuelDraft, type DuelMatch, type DuelSide, MAX_DUEL_GUESSES } from './duelEngine';
@@ -138,49 +140,25 @@ export default function DuelApp() {
   // Initialize after hydration to avoid a server/client rendering mismatch.
   const [duelThemeId, setDuelThemeId] = useState<string | null>(null);
   const theme = getAppearanceTheme(duelThemeId || ui?.appearanceThemeId);
-  // Keep the timer and appearance dropdowns on the SAME themed surface.
-  // Ice's pale tile color has poor contrast for text; Matrix uses a darker
-  // green/black input rather than the generic Radix navy select.
-  const isIceSelect = theme.meta.id === 'theme.ice';
-  const isMatrixSelect = theme.meta.id === 'theme.matrix';
-  const settingsColors = `${isIceSelect || isMatrixSelect ? theme.app.panel : theme.board.emptyCell} ${theme.app.text}`;
-  // Theme button.primary is unset for many themes. Wordrama's actual
-  // per-theme action button styling lives in app.actionButton.
-  const themeButtonClass = `${theme.app.actionButton || theme.button.primary} font-bold`;
-  // Radix Select is portaled outside the themed dialog. The stock component
-  // has fixed slate/white colors; explicit colors keep its popup in sync with
-  // the active theme even after the portal is moved above the dialog.
-  const themeClassColor = (classes: string, prefix: 'bg' | 'text' | 'border') =>
-    classes.match(new RegExp(`(?:^|\\s)${prefix}-\\[(#[0-9a-fA-F]{3,8})\\]`))?.[1];
-  const themedBorderHex: Record<string, string> = {
-    'theme.midnight': '#0ea5e9', // sky-500
-    'theme.cyberpunk': '#e879f9', // fuchsia-400
-    'theme.miami-vice': '#67e8f9', // cyan-300
-    'theme.galaxy': '#a78bfa', // violet-400
-    'theme.lava': '#f97316', // orange-500
-    'theme.cabin': '#b45309', // amber-700
-    'theme.arcade': '#3b82f6', // blue-500
-    'theme.synthwave': '#f472b6', // pink-400
-    'theme.empire': '#dc2626', // red-600
-    'theme.matrix': '#22c55e', // green-500, same as Matrix modal outline
-  };
+  // Regular Wordrama is the sole visual reference for theme presentation.
+  // No theme-specific colors, overrides, or Tailwind-to-hex mappings in Duel.
+  const {
+    gamePanelBackgroundColor,
+    gamePanelTextColor,
+    dropdownTextThemeClasses,
+  } = getThemePresentation(theme);
+  const themeControls = getThemeControlPresentation(theme);
+  const settingsColors = `${dropdownTextThemeClasses} ${themeControls.controlBorderClasses}`;
   const settingsSelectStyle = {
-    backgroundColor: isIceSelect ? '#42647A' : isMatrixSelect ? '#020402' :
-      themeClassColor(theme.board.emptyCell, 'bg') || themeClassColor(theme.app.panel, 'bg') || undefined,
-    color: isIceSelect ? '#E6F2F5' : isMatrixSelect ? '#bbf7d0' :
-      themeClassColor(theme.board.emptyCell, 'text') || themeClassColor(theme.app.panel, 'text') || undefined,
-    borderColor: isIceSelect ? '#36566B' : themedBorderHex[theme.meta.id] ||
-      themeClassColor(theme.board.emptyCell, 'border') ||
-      themeClassColor(theme.app.panel, 'border') || undefined,
+    backgroundColor: themeControls.controlBackgroundColor ?? gamePanelBackgroundColor,
+    color: gamePanelTextColor,
+    borderColor: themeControls.controlBorderColor,
   };
-  // Items in BOTH Radix menus share the same focus color, avoiding the
-  // platform-supplied light-blue hover of an HTML <select> on Windows.
-  const settingsSelectItemClass = isIceSelect
-    ? 'hover:!bg-[#1e293b] focus-visible:!bg-[#1e293b] hover:!text-white focus-visible:!text-white'
-    : isMatrixSelect
-      ? 'hover:!bg-[#14532d] focus-visible:!bg-[#14532d] hover:!text-green-100 focus-visible:!text-green-100'
-      : 'hover:!bg-black/20 focus-visible:!bg-black/20 dark:hover:!bg-white/15 dark:focus-visible:!bg-white/15 hover:!text-inherit focus-visible:!text-inherit';
-  const themeSwitchClass = 'data-[state=checked]:bg-yellow-400 data-[state=unchecked]:bg-slate-500';
+  // Regular Wordrama uses the shared Select option's slate focus colors.
+  // Hover receives the same treatment for Duel's non-modal Popover menus.
+  const settingsSelectItemClass = 'hover:text-inherit focus-visible:text-inherit';
+  const themeButtonClass = `${theme.app.actionButton || theme.button.primary} font-bold`;
+  const themeSwitchClass = ''; // A/B switch tracks are handled by shared themeControls.css
   const themeLogo = theme.branding?.logoSrc || '/images/wordrama-logo.png';
   const { data: billing, isLoading: billingLoading, isError: billingError } = useGetCurrentSubscriptionQuery(undefined, { skip: !user, refetchOnMountOrArgChange: true });
   const { data: entitlements, isLoading: entitlementsLoading, isError: entitlementsError } = useGetMyEntitlementsQuery(undefined, { skip: !user, refetchOnMountOrArgChange: true });
@@ -938,22 +916,23 @@ export default function DuelApp() {
       </section>
     </div>}
     {settingsOpen && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 p-4" onMouseDown={e => { if (e.target === e.currentTarget) setSettingsOpen(false); }}>
-      <section role="dialog" aria-modal="true" aria-label="Duel settings" className={`w-full max-w-md max-h-[90dvh] overflow-y-auto space-y-4 rounded-xl border p-5 shadow-2xl ${theme.app.panel}`}>
+      <section role="dialog" aria-modal="true" aria-label="Duel settings" className={`w-full max-w-md max-h-[90dvh] overflow-y-auto space-y-4 rounded-xl border p-5 shadow-2xl ${theme.app.panel}`} style={{ backgroundColor: themeControls.panelBackgroundColor }}>
         <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-bold">Duel Settings</h2><Button type="button" variant="default" size="sm" className={themeButtonClass} onClick={() => setSettingsOpen(false)}>Close ×</Button></div>
         <div className="space-y-2">
           <label htmlFor="duel-theme" className="block text-sm font-semibold">Appearance theme</label>
           <Popover modal={false} open={themeMenuOpen} onOpenChange={setThemeMenuOpen}>
             <PopoverTrigger asChild>
               <button id="duel-theme" type="button" aria-label="Appearance theme" aria-haspopup="listbox" aria-expanded={themeMenuOpen}
-                className={`flex h-10 w-full items-center justify-between rounded-md border px-3 py-2 text-left text-sm ${settingsColors}`}
-                style={settingsSelectStyle}>
+                className={`flex h-10 w-full items-center justify-between rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-left text-sm ${settingsColors}`}
+                style={{ ...settingsSelectStyle, color: theme.meta.id === "theme.default" ? "inherit" : settingsSelectStyle.color }}>
                 <span>{appearanceThemes.find(item => item.meta.id === (duelThemeId || ui?.appearanceThemeId))?.meta.name || 'Default'}{(() => { const item = appearanceThemes.find(item => item.meta.id === (duelThemeId || ui?.appearanceThemeId)); return item && item.meta.availability !== 'free' ? (item.meta.entitlementKey && hasActiveEntitlement(item.meta.entitlementKey) ? ' ✨' : ' 🔒') : ''; })()}</span>
                 <ChevronDown className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
               </button>
             </PopoverTrigger>
             <PopoverContent align="start" sideOffset={4} role="listbox" aria-label="Appearance themes"
-              className={`z-[130] box-border w-[var(--radix-popover-trigger-width)] max-h-[min(60vh,24rem)] overflow-y-auto rounded-md border p-1 shadow-lg ${settingsColors}`}
-              style={settingsSelectStyle}>
+              className={`z-[130] box-border w-[var(--radix-popover-trigger-width)] max-h-[min(60vh,24rem)] overflow-y-auto rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-1 shadow-lg ${settingsColors}`}
+              style={{ ...settingsSelectStyle, ...themeControls.hoverVars }}
+              data-wr-themed-options={themeControls.hoverVars['--wr-option-hover'] ? '' : undefined}>
               <div className="px-3 py-2 text-sm font-semibold">Themes</div>
               {appearanceThemes.map(item => (
                 <button key={item.meta.id} type="button" role="option" aria-selected={item.meta.id === (duelThemeId || ui?.appearanceThemeId)}
@@ -970,31 +949,32 @@ export default function DuelApp() {
         <div className="border-t border-current/20 pt-3" />
         <div className="flex items-center justify-between gap-3 text-sm font-semibold">
           <div className="flex min-w-0 items-center gap-1.5"><span>King of the Hill</span><DuelSettingHelp text="Winner stays, challenger rotates in. Automatic rotation happens only when a queued challenger is available. The host confirms players before each match." /></div>
-          <Switch checked={kingOfTheHill} disabled={!!match && !match.finished && match.players.some(player => player.guesses.length > 0)} onCheckedChange={toggleKingOfTheHill} className={themeSwitchClass} />
+          <Switch data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined} style={themeControls.switchVars as React.CSSProperties} activeTrackClassName={themeControls.themedSwitch ? theme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined} checked={kingOfTheHill} disabled={!!match && !match.finished && match.players.some(player => player.guesses.length > 0)} onCheckedChange={toggleKingOfTheHill} className={themeSwitchClass} />
         </div>
         <div className="flex items-center justify-between gap-3 text-sm font-semibold">
           <div className="flex min-w-0 items-center gap-1.5"><span>Allow Ties</span><DuelSettingHelp text="Whichever player solves first sets the number of guesses the other player can use to tie. The host can change this rule before the first guess of a match or after a match ends." /></div>
-          <Switch checked={allowTies} disabled={!!match && !match.finished && match.players.some(player => player.guesses.length > 0)} onCheckedChange={toggleTies} className={themeSwitchClass} />
+          <Switch data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined} style={themeControls.switchVars as React.CSSProperties} activeTrackClassName={themeControls.themedSwitch ? theme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined} checked={allowTies} disabled={!!match && !match.finished && match.players.some(player => player.guesses.length > 0)} onCheckedChange={toggleTies} className={themeSwitchClass} />
         </div>
         <div className="border-t border-current/20 pt-3" />
         <div className="flex items-center justify-between gap-3 text-sm font-semibold">
           <div className="flex min-w-0 items-center gap-1.5"><span>Guess Timer</span><DuelSettingHelp text="Set a time limit per guess. On timeout, the last guess repeats; if there isn't one, a blank attempt is consumed. Host dialogs pause the clock." /></div>
-          <Switch checked={timerEnabled} disabled={timerLocked} onCheckedChange={changeTimerEnabled} className={themeSwitchClass} />
+          <Switch data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined} style={themeControls.switchVars as React.CSSProperties} activeTrackClassName={themeControls.themedSwitch ? theme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined} checked={timerEnabled} disabled={timerLocked} onCheckedChange={changeTimerEnabled} className={themeSwitchClass} />
         </div>
         {timerEnabled && <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="duel-timer-duration" className="text-xs font-semibold">Seconds per guess</label>
           <Popover modal={false} open={timerMenuOpen} onOpenChange={setTimerMenuOpen}>
             <PopoverTrigger asChild>
               <button id="duel-timer-duration" type="button" disabled={timerLocked} aria-label="Seconds per guess" aria-haspopup="listbox" aria-expanded={timerMenuOpen}
-                className={`flex h-9 w-[112px] items-center justify-between rounded-md border px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 ${settingsColors}`}
-                style={settingsSelectStyle}>
+                className={`flex h-9 w-[112px] items-center justify-between rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 ${settingsColors}`}
+                style={{ ...settingsSelectStyle, color: theme.meta.id === "theme.default" ? "inherit" : settingsSelectStyle.color }}>
                 <span>{timerPreset === 'custom' ? 'Custom' : timerPreset}</span>
                 <ChevronDown className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
               </button>
             </PopoverTrigger>
             <PopoverContent align="start" sideOffset={4} role="listbox" aria-label="Guess timer duration"
-              className={`z-[130] box-border w-[var(--radix-popover-trigger-width)] rounded-md border p-1 shadow-lg ${settingsColors}`}
-              style={settingsSelectStyle}>
+              className={`z-[130] box-border w-[var(--radix-popover-trigger-width)] rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-1 shadow-lg ${settingsColors}`}
+              style={{ ...settingsSelectStyle, ...themeControls.hoverVars }}
+              data-wr-themed-options={themeControls.hoverVars['--wr-option-hover'] ? '' : undefined}>
               {['60', '90', '120', 'custom'].map(preset => (
                 <button key={preset} type="button" role="option" aria-selected={timerPreset === preset}
                   className={`flex min-h-10 w-full items-center rounded-sm px-3 py-2 text-left text-sm outline-none ${settingsSelectItemClass}`}
@@ -1012,19 +992,19 @@ export default function DuelApp() {
         <div className="border-t border-current/20 pt-3" />
         <div className="flex items-center justify-between gap-3 text-sm font-semibold">
           <div className="flex min-w-0 items-center gap-1.5"><span>Allow Blank Spaces</span><DuelSettingHelp text="Press Space to skip a cell while drafting. Fill every cell before submitting." /></div>
-          <Switch checked={ui?.allowBlankSpaces ?? false} onCheckedChange={checked => dispatch(setWordleGameUiState({ allowBlankSpaces: checked }))} className={themeSwitchClass} />
+          <Switch data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined} style={themeControls.switchVars as React.CSSProperties} activeTrackClassName={themeControls.themedSwitch ? theme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined} checked={ui?.allowBlankSpaces ?? false} onCheckedChange={checked => dispatch(setWordleGameUiState({ allowBlankSpaces: checked }))} className={themeSwitchClass} />
         </div>
         <div className="flex items-center justify-between gap-3 text-sm font-semibold">
           <div className="flex min-w-0 items-center gap-1.5"><span>Swap Keys</span><DuelSettingHelp text="Swap the Delete and Enter keys on the on-screen keyboard." /></div>
-          <Switch checked={ui?.swapDeleteAndEnter ?? false} onCheckedChange={checked => dispatch(setWordleGameUiState({ swapDeleteAndEnter: checked }))} className={themeSwitchClass} />
+          <Switch data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined} style={themeControls.switchVars as React.CSSProperties} activeTrackClassName={themeControls.themedSwitch ? theme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined} checked={ui?.swapDeleteAndEnter ?? false} onCheckedChange={checked => dispatch(setWordleGameUiState({ swapDeleteAndEnter: checked }))} className={themeSwitchClass} />
         </div>
         <div className="flex items-center justify-between gap-3 text-sm font-semibold">
           <div className="flex min-w-0 items-center gap-1.5"><span>Show Confetti</span><DuelSettingHelp text="Enable or disable win celebration effects." /></div>
-          <Switch checked={confettiEnabled} onCheckedChange={checked => toggleConfetti(checked)} className={themeSwitchClass} />
+          <Switch data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined} style={themeControls.switchVars as React.CSSProperties} activeTrackClassName={themeControls.themedSwitch ? theme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined} checked={confettiEnabled} onCheckedChange={checked => toggleConfetti(checked)} className={themeSwitchClass} />
         </div>
         <div className="flex items-center justify-between gap-3 text-sm font-semibold">
           <div className="flex min-w-0 items-center gap-1.5"><span>Game Sound</span><DuelSettingHelp text="Enable or disable game sounds." /></div>
-          <Switch checked={ui?.gameSoundEnabled ?? true} onCheckedChange={checked => dispatch(setWordleGameUiState({ gameSoundEnabled: checked }))} className={themeSwitchClass} />
+          <Switch data-wr-theme-switch={themeControls.themedSwitch ? "" : undefined} style={themeControls.switchVars as React.CSSProperties} activeTrackClassName={themeControls.themedSwitch ? theme.app.actionButton.split(/\s+/).filter((part) => part.startsWith("bg-")).join(" ") : undefined} checked={ui?.gameSoundEnabled ?? true} onCheckedChange={checked => dispatch(setWordleGameUiState({ gameSoundEnabled: checked }))} className={themeSwitchClass} />
         </div>
         {match && <div className="border-t border-current/20 pt-3">
           <p className="mb-2 text-xs opacity-75">Session Recovery keeps this match and queue in this browser only. Clear the session to start a different competition.</p>

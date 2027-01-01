@@ -1,0 +1,102 @@
+import type { AppearanceTheme } from './themes';
+
+/**
+ * Regular Wordrama's established presentation rules, shared without changing
+ * its theme palette or how any Tailwind color is interpreted.
+ *
+ * Intentionally returns undefined for named Tailwind backgrounds in places
+ * where the original regular-game implementation returned undefined; the
+ * existing Tailwind classes still apply their light/dark styling.
+ */
+export function getThemePresentation(theme: AppearanceTheme) {
+  const gameSurfaceThemeClasses = theme.app.gameSurface;
+  const gamePanelTextColor = theme.app.panel.match(
+    /(?:^|\s)text-\[(#[0-9a-fA-F]{3,8})\]/
+  )?.[1];
+  const dropdownTextThemeClasses = theme.app.panel
+    .split(/\s+/)
+    .filter((className) => className.startsWith('text-'))
+    .join(' ');
+  const gamePanelBackgroundColor = (() => {
+    const backgroundClass = theme.app.gameSurface
+      .split(/\s+/)
+      .find((className) => /^bg-\[#[0-9a-fA-F]{3,8}\]$/.test(className));
+    return backgroundClass ? backgroundClass.slice(4, -1) : undefined;
+  })();
+  const gamePageBackgroundColor = (() => {
+    const background = theme.app.background;
+    const solidColor = background.match(/bg-\[(#[0-9a-fA-F]{3,8})\]/);
+    if (solidColor) return solidColor[1];
+    const gradientColor = background.match(
+      /(?:radial|linear)-gradient\([^,]+,(#[0-9a-fA-F]{3,8})_/
+    );
+    return gradientColor?.[1];
+  })();
+  const gameSurfaceBorderColor = (() => {
+    const borderClass = theme.app.gameSurface
+      .split(/\s+/)
+      .find((className) => /^border-\[#[0-9a-fA-F]{3,8}\]$/.test(className));
+    if (borderClass) return borderClass.slice(8, -1);
+    const namedColors: Record<string, string> = {
+      'border-red-500': '#ef4444',
+      'border-orange-500': '#f97316',
+      'border-yellow-500': '#eab308',
+      'border-purple-500': '#a855f7',
+      'border-blue-500': '#3b82f6',
+      'border-cyan-500': '#06b6d4',
+      'border-green-500': '#22c55e',
+      'border-pink-500': '#ec4899',
+    };
+    const namedBorder = theme.app.gameSurface
+      .split(/\s+/)
+      .find((className) => namedColors[className]);
+    return namedBorder ? namedColors[namedBorder] : undefined;
+  })();
+  return {
+    gameSurfaceThemeClasses,
+    gamePanelTextColor,
+    dropdownTextThemeClasses,
+    gamePanelBackgroundColor,
+    gamePageBackgroundColor,
+    gameSurfaceBorderColor,
+  };
+}
+
+/**
+ * Theme-aware settings interactions. These are intentionally derived from the
+ * EXISTING surfaces, not an independent palette or a theme-ID lookup table.
+ * For the default light/dark appearance, keep the existing Radix hover rules.
+ */
+export function getThemeControlPresentation(theme: AppearanceTheme) {
+  const { gamePageBackgroundColor, gamePanelBackgroundColor, gameSurfaceBorderColor } =
+    getThemePresentation(theme);
+  const isNamedTheme = theme.meta.id !== 'theme.default';
+  // Color A (page) and B (game surface) come directly from the existing theme.
+  // No derived shades, theme-ID special cases, or contrast fallbacks.
+  const panelBackgroundColor = isNamedTheme ? gamePageBackgroundColor : undefined;
+  const controlBackgroundColor = isNamedTheme ? gamePanelBackgroundColor : undefined;
+  // The existing gameSurface border classes are the source of control borders.
+  // Retain named Tailwind colors; let Default keep the stock Radix borders.
+  const controlBorderClasses = isNamedTheme
+    ? theme.app.gameSurface.split(/\s+/)
+        .filter((part) => /^border-(?:\[[^\]]+\]|[a-z]+-\d{2,3})$/.test(part))
+        .join(' ')
+    : '';
+  const hoverVars = panelBackgroundColor ? { '--wr-option-hover': panelBackgroundColor } : {};
+  const switchVars = panelBackgroundColor && controlBackgroundColor
+    ? {
+        '--wr-toggle-checked': panelBackgroundColor,
+        '--wr-toggle-unchecked': panelBackgroundColor,
+      }
+    : {};
+  return {
+    panelBackgroundColor,
+    controlBackgroundColor,
+    controlBorderColor: isNamedTheme ? gameSurfaceBorderColor : undefined,
+    controlBorderClasses,
+    optionClassName: '', // option hover is controlled by the shared menu CSS
+    hoverVars,
+    switchVars,
+    themedSwitch: Boolean(panelBackgroundColor && controlBackgroundColor),
+  };
+}
