@@ -27,21 +27,30 @@ export function createDuelMatch(answers: [string, string], names: [string, strin
 }
 
 export function updateDuelDraft(match: DuelMatch, side: DuelSide, draft: string): DuelMatch {
-  if (match.finished || match.players[side].status !== 'playing' || (match.pendingTie && side !== 1)) return match;
+  if (match.finished || match.players[side].status !== 'playing' || (match.pendingTie && getDuelTieResponder(match) !== side)) return match;
   const players = match.players.map((p, i) => i === side ? { ...p, draft: draft.toUpperCase().replace(/[^A-Z ]/g, '').slice(0, match.answers[side].length) } : p) as [DuelPlayer, DuelPlayer];
   return { ...match, players };
 }
 
-// This helper allows the UI to display the exact remaining tie opportunities.
-// A tie can happen only when Player 1 solved first and Player 2 can still
-// solve using no more guesses than Player 1 needed.
+/** Identify the only eligible player during a pending tie, independent of board position.
+ * Uses the existing 'won' player status so version-1 saved sessions remain compatible.
+ */
+export function getDuelTieResponder(match: DuelMatch): DuelSide | null {
+  if (!match.pendingTie) return null;
+  if (match.players[0].status === 'won' && match.players[1].status === 'playing') return 1;
+  if (match.players[1].status === 'won' && match.players[0].status === 'playing') return 0;
+  return null;
+}
+
 export function getTieGuessesRemaining(match: DuelMatch): number {
-  if (!match.pendingTie) return 0;
-  return Math.max(0, match.players[0].guesses.length - match.players[1].guesses.length);
+  const responder = getDuelTieResponder(match);
+  if (responder === null) return 0;
+  const solver = (1 - responder) as DuelSide;
+  return Math.max(0, match.players[solver].guesses.length - match.players[responder].guesses.length);
 }
 
 export function submitDuelGuess(match: DuelMatch, side: DuelSide, validGuesses: ReadonlySet<string>, rules: DuelRules = { allowTies: false }): { match: DuelMatch; error?: string } {
-  if (match.finished || match.players[side].status !== 'playing' || (match.pendingTie && side !== 1)) return { match, error: 'This board has finished.' };
+  if (match.finished || match.players[side].status !== 'playing' || (match.pendingTie && getDuelTieResponder(match) !== side)) return { match, error: 'This board has finished.' };
   const guess = match.players[side].draft;
   const answer = match.answers[side];
   if (guess.length !== match.answers[side].length || guess.includes(' ')) return { match, error: `Fill all ${match.answers[side].length} letter tiles before submitting.` };
@@ -61,26 +70,35 @@ function resolveDuelAttempt(match: DuelMatch, side: DuelSide, guess: string, rul
   let winner: DuelSide | null = null;
   let tied = false;
   let pendingTie = false;
-  if (players[1].status === 'won' && match.pendingTie) {
-    // The host gave Player 2 the opportunity to match Player 1's guess count.
-    tied = players[1].guesses.length === players[0].guesses.length;
-    if (!tied) winner = 0;
-  } else if (players[1].status === 'won') {
-    // If Player 2 finishes first, they win immediately even with ties enabled.
-    winner = 1;
-  } else if (players[0].status === 'won') {
-    const canStillTie = rules.allowTies &&
-      players[1].status === 'playing' &&
-      players[1].guesses.length < players[0].guesses.length;
-    if (canStillTie) pendingTie = true;
-    else winner = 0;
+  const previousResponder = getDuelTieResponder(match);
+  if (match.pendingTie && previousResponder !== null) {
+    // The second player may tie only by solving in the same total number of guesses.
+    // Once their allotted attempts are used, the original solver wins.
+    const firstSolver = (1 - previousResponder) as DuelSide;
+    const targetGuesses = players[firstSolver].guesses.length;
+    if (players[previousResponder].status === 'won' && players[previousResponder].guesses.length === targetGuesses) {
+      tied = true;
+    } else if (players[previousResponder].status !== 'playing' || players[previousResponder].guesses.length >= targetGuesses) {
+      winner = firstSolver;
+    } else {
+      pendingTie = true;
+    }
+  } else if (players[side].status === 'won') {
+    // Whoever solves first sets the target guess count for their opponent.
+    const otherSide = (1 - side) as DuelSide;
+    const opponent = players[otherSide];
+    if (rules.allowTies && opponent.status === 'playing' && opponent.guesses.length < players[side].guesses.length) {
+      pendingTie = true;
+    } else {
+      winner = side;
+    }
   }
   const finished = !pendingTie && (winner !== null || tied || players.every(p => p.status === 'lost'));
   const wins = [...match.wins] as [number, number];
   if (finished && winner !== null) wins[winner] += 1;
   // If one board has exhausted its guesses, let the other continue.
   const otherSide = (1 - side) as DuelSide;
-  const activeSide = pendingTie ? 1 : finished ? side : players[otherSide].status === 'playing' ? otherSide : side;
+  const activeSide = pendingTie ? (players[0].status === 'won' ? 1 : 0) : finished ? side : players[otherSide].status === 'playing' ? otherSide : side;
   return { ...match, players, winner, tied, pendingTie, finished, wins, activeSide };
 }
 
@@ -88,7 +106,7 @@ function resolveDuelAttempt(match: DuelMatch, side: DuelSide, guess: string, rul
  * A timeout cannot submit an incomplete draft or award a correct guess.
  */
 export function timeoutDuelGuess(match: DuelMatch, side: DuelSide, rules: DuelRules = { allowTies: false }): DuelMatch {
-  if (match.finished || match.players[side].status !== 'playing' || (match.pendingTie && side !== 1)) return match;
+  if (match.finished || match.players[side].status !== 'playing' || (match.pendingTie && getDuelTieResponder(match) !== side)) return match;
   const guesses = match.players[side].guesses;
   const guess = guesses.length ? guesses[guesses.length - 1] : ' '.repeat(match.answers[side].length);
   return resolveDuelAttempt(match, side, guess, rules);
