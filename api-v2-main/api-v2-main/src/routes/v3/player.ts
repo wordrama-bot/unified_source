@@ -15,6 +15,7 @@ router.get(
   '/friend-requests/recieved',
   friendsController.getRecievedFriendRequests,
 );
+router.get('/friends/search', friendsController.searchFriendPlayers);
 router.get('/friends', friendsController.getFriends);
 
 /* Post routes */

@@ -1,4 +1,4 @@
-﻿import {
+import {
   CircleUser, Menu, Coins, Trophy
 } from "lucide-react";
 import Link from "next/link";
@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import UserMenuDropDown from "@/components/navbar/user-menu";
+import { useGetMyFriendRequestsQuery } from "@/redux/api/friends";
 import { useGetMyAccountQuery } from "@/redux/api/wordrama";
 import { useGetMyEntitlementsQuery } from "@/redux/api/wordrama";
 import { useGetCurrentSubscriptionQuery } from "@/redux/api/wordrama";
@@ -34,6 +35,21 @@ export default function NavBar({
   gameAppearanceTheme?: ReturnType<typeof getAppearanceTheme>;
 }) {
   const { data: user, error } = useGetMyAccountQuery();
+  const { data: receivedFriendRequests } =
+    useGetMyFriendRequestsQuery("received", {
+      skip: !user?.data?.id,
+      pollingInterval: 60000,
+      refetchOnFocus: true,
+      refetchOnReconnect: true,
+    });
+
+  const pendingFriendRequestCount = (
+    receivedFriendRequests?.data ?? []
+  ).filter(
+    (request: { status?: string }) =>
+      request.status?.toLowerCase() === "pending"
+  ).length;
+
   const { data: subscriptionResponse } = useGetCurrentSubscriptionQuery();
   const currentSubscription =
     subscriptionResponse?.data?.subscription;
@@ -245,7 +261,7 @@ export default function NavBar({
           <div className="ml-0 sm:ml-2">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="secondary" size="icon" className="rounded-full" aria-label="Open user menu">
+                <Button variant="secondary" size="icon" className="relative rounded-full" aria-label={pendingFriendRequestCount > 0 ? `Open user menu, ${pendingFriendRequestCount} pending friend requests` : "Open user menu"}>
                   {user?.data?.profileImage ? (
                     <Image
                       src={user?.data?.profileImage}
@@ -257,6 +273,16 @@ export default function NavBar({
                   ) : (
                     <CircleUser className={`h-5 w-5 ${headerIconColorClass}`} />
                   )}
+                  {pendingFriendRequestCount > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white"
+                    >
+                      {pendingFriendRequestCount > 9
+                        ? "9+"
+                        : pendingFriendRequestCount}
+                    </span>
+                  )}
                   <span className="sr-only">Toggle user menu</span>
                 </Button>
               </DropdownMenuTrigger>
@@ -265,6 +291,7 @@ export default function NavBar({
                 username={user?.data?.displayName}
                 themeClassName={themeClassName}
                 menuBackgroundColor={menuBackgroundColor}
+                pendingFriendRequestCount={pendingFriendRequestCount}
               />
             </DropdownMenu>
           </div>

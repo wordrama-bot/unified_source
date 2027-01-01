@@ -103,6 +103,13 @@ export const friendsApi = createApi({
         'FriendRequestsReceived'
       ],
     }),
+    searchFriendPlayers: builder.query<any, string>({
+      query: (q) => ({
+        url: `/api/v3/player/friends/search?q=${encodeURIComponent(q)}`,
+        method: "GET",
+        credentials: "include",
+      }),
+    }),
     getMyFriends: builder.query<any, void>({
       query: () => {
         return {
@@ -160,6 +167,7 @@ export const friendsApi = createApi({
 
 // Exporting the auto-generated hook for the endpoint
 export const {
+  useSearchFriendPlayersQuery,
   useGetMyFriendsQuery,
   useGetMyFriendRequestsQuery,
   useGetSentFriendRequestsQuery,
