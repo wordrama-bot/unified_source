@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -22,10 +22,12 @@ export default function UserMenu({
   username,
   themeClassName,
   menuBackgroundColor,
+  pendingFriendRequestCount = 0,
 }: {
   username: string;
   themeClassName?: string;
   menuBackgroundColor?: string;
+  pendingFriendRequestCount?: number;
 }) {
   const { user, logout } = useAuth();
   const dispatch = useDispatch();
@@ -66,8 +68,17 @@ export default function UserMenu({
       </Link>
 
       <Link href="/friends">
-        <DropdownMenuItem>
-          Friends
+        <DropdownMenuItem className="flex w-full items-center justify-between gap-4">
+          <span>Friends</span>
+          {pendingFriendRequestCount > 0 && (
+            <span
+              aria-hidden="true"
+              className="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold leading-none"
+              style={{ backgroundColor: "#dc2626", color: "#ffffff" }}
+            >
+              {pendingFriendRequestCount > 9 ? "9+" : pendingFriendRequestCount}
+            </span>
+          )}
         </DropdownMenuItem>
       </Link>
 

@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { FriendsNav } from "@/components/navbar/friends";
 import { useRemoveFriendMutation, useGetMyFriendsQuery } from "@/redux/api/friends";
 import GoogleAd from "@/components/GoogleAd";
+import { ChevronsUpDown, ChevronUp, ChevronDown } from "lucide-react";
 
 const columnHelper = createColumnHelper();
 
@@ -45,16 +46,42 @@ const Table = ({ data, columns }) => {
                 <th
                   key={header.id}
                   className="border-b-2 p-4 text-left"
-                  onClick={header.column.getToggleSortingHandler()}
+                  aria-sort={
+                    header.column.getIsSorted() === "asc"
+                      ? "ascending"
+                      : header.column.getIsSorted() === "desc"
+                        ? "descending"
+                        : "none"
+                  }
                 >
-                  {flexRender(
-                    header.column.columnDef.header,
-                    header.getContext()
+                  {header.column.getCanSort() ? (
+                    <button
+                      type="button"
+                      onClick={header.column.getToggleSortingHandler()}
+                      className="inline-flex items-center gap-1.5 cursor-pointer hover:opacity-75"
+                      aria-label={`Sort by ${header.column.columnDef.header}`}
+                    >
+                      {flexRender(
+                        header.column.columnDef.header,
+                        header.getContext()
+                      )}
+                      {header.column.getIsSorted() === "asc" ? (
+                        <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                      ) : header.column.getIsSorted() === "desc" ? (
+                        <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <ChevronsUpDown
+                          className="h-4 w-4 opacity-60"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  ) : (
+                    flexRender(
+                      header.column.columnDef.header,
+                      header.getContext()
+                    )
                   )}
-                  {{
-                    asc: ' 🔼',
-                    desc: ' 🔽',
-                  }[header.column.getIsSorted()] ?? null}
                 </th>
               ))}
             </tr>
@@ -139,7 +166,10 @@ export default function FriendsPage() {
                       return `${Math.floor(info.row.original.levels.xp / 1000)}k`
                     },
                   }),
-                  columnHelper.accessor('coins', {
+                  columnHelper.accessor(
+                    row => Number(row.ledger?.coinBalance ?? 0),
+                    {
+                    id: 'coins',
                     header: 'Coins',
                     cell: info => {
                       if (info.row.original.ledger.coinBalance < 1000) return info.row.original.ledger.coinBalance;
@@ -147,6 +177,7 @@ export default function FriendsPage() {
                     },
                   }),
                   columnHelper.accessor('id', {
+                    enableSorting: false,
                     header: '',
                     cell: info => (
                       <Button onClick={ e => {

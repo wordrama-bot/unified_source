@@ -137,7 +137,30 @@ async function removeFriend(req: ApiRequest, res: Response) {
   return successfulResponse(req, res, removed, 'Friend Removed', 1);
 }
 
+async function searchFriendPlayers(req: ApiRequest, res: Response) {
+  const q = req.query.q;
+
+  if (typeof q !== 'string' || q.trim().length < 3 ||
+      q.trim().length > 40) {
+    return badRequest(req, res, 'Search must contain 3-40 characters');
+  }
+
+  try {
+    const players = await friendsService.searchFriendPlayers(req.userId, q);
+    return successfulResponse(
+      req, res, players, 'Players found', players.length
+    );
+  } catch {
+    return res.status(500).json({
+      status: 500,
+      count: 0,
+      data: [],
+      message: 'Unable to search players',
+    });
+  }
+}
 export default {
+  searchFriendPlayers,
   getFriends,
   getFriendRequests,
   getSentFriendRequests,

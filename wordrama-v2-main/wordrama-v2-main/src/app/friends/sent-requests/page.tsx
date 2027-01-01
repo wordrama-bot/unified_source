@@ -51,8 +51,8 @@ const Table = ({ data, columns }) => {
                     header.getContext()
                   )}
                   {{
-                    asc: ' 🔼',
-                    desc: ' 🔽',
+                    asc: ' ðŸ”¼',
+                    desc: ' ðŸ”½',
                   }[header.column.getIsSorted()] ?? null}
                 </th>
               ))}
@@ -80,6 +80,11 @@ export default function FriendRequestsPage() {
   const { toast } = useToast();
   const { data: friendRequest, isError } = useGetSentFriendRequestsQuery();
   const [ cancelFriend ] = useCancelFriendRequestMutation();
+  const pendingSentRequests = (friendRequest?.data ?? [])
+    .filter((request: { status?: string }) =>
+      request.status?.toLowerCase() === "pending"
+    );
+
 
   async function handleCancelFriend(requestId: string, displayName: string) {
     const resp = await cancelFriend(requestId);
@@ -94,15 +99,15 @@ export default function FriendRequestsPage() {
     <div className="flex min-h-screen w-full flex-col">
       <main className="flex min-h-[calc(100vh_-_theme(spacing.16))] flex-1 flex-col gap-4 bg-muted/40 p-4 md:gap-8 md:p-10">
         <div className="mx-auto grid w-full max-w-6xl gap-2">
-          <h1 className="text-3xl text-text dark:text-darkText font-semibold">Friend Requets</h1>
+          <h1 className="text-3xl text-text dark:text-darkText font-semibold">Sent Friend Requests</h1>
         </div>
         <div className="mx-auto grid w-full max-w-6xl items-start gap-6 md:grid-cols-[180px_1fr] lg:grid-cols-[250px_1fr]">
           <FriendsNav />
           <Card className="p-4 bg-bg">
             <CardHeader>Sent Requests</CardHeader>
               <CardContent>
-              { !isError && friendRequest && friendRequest?.data && friendRequest?.data.length > 0 ? (
-                <Table data={friendRequest?.data.map(({ id, players }) => ({...players, requestId: id, ...players.levels})) || []} columns={[
+              { !isError && friendRequest && friendRequest?.data && pendingSentRequests.length > 0 ? (
+                <Table data={pendingSentRequests.map(({ id, players }) => ({...players, requestId: id, ...players.levels})) || []} columns={[
                   columnHelper.accessor('displayName', {
                     header: 'Player',
                     cell: info => (

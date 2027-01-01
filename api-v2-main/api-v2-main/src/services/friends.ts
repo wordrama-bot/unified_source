@@ -176,8 +176,31 @@ const declineFriendRequest = (userId: string, requestId: string) => friendAction
 const cancelFriendRequest = (userId: string, requestId: string) => friendAction(userId, requestId, 'cancel');
 const removeFriend = (userId: string, friendId: string) => friendAction(userId, friendId, 'remove');
 
+async function searchFriendPlayers(userId: string, query: string) {
+  const q = query.trim();
+
+  if (q.length < 3 || q.length > 40) return [];
+
+  // Escape SQL LIKE wildcards so searches match literal usernames.
+  const escaped = q.replace(/[\\%_]/g, '\\$&');
+
+  const { data, error } = await db
+    .from('_players')
+    .select('id, display_name, profile_image')
+    .ilike('display_name', `%${escaped}%`)
+    .neq('id', userId)
+    .order('display_name', { ascending: true })
+    .limit(10);
+
+  if (error) {
+    console.error('[friends] player search failed', error);
+    throw new Error('Unable to search players');
+  }
+
+  return changeKeys.camelCase(data ?? [], 10);
+}
 export default {
-  getFriends, getFriendRequests, getSentFriendRequests, getRecievedFriendRequests,
+  searchFriendPlayers, getFriends, getFriendRequests, getSentFriendRequests, getRecievedFriendRequests,
   getFriendRequestById, addFriendRequest, acceptFriendRequest,
   declineFriendRequest, cancelFriendRequest, removeFriend,
 };
