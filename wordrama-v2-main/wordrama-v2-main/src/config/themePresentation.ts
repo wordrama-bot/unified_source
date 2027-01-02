@@ -103,6 +103,20 @@ export function getThemeControlPresentation(theme: AppearanceTheme) {
         .filter((part) => /^border-(?:\[[^\]]+\]|[a-z]+-\d{2,3})$/.test(part))
         .join(' ')
     : '';
+  // A dropdown menu uses the EXISTING game-surface (B) background utilities,
+  // including gradient/image utilities when a theme defines them. Keep the
+  // inline controlBackgroundColor as the base color for solid surfaces.
+  // This is a theme-derived contract, not a per-theme override.
+  const menuSurfaceClasses = theme.app.gameSurface
+    .split(/\s+/)
+    .filter((part) => part.startsWith('bg-') || part.startsWith('dark:bg-'))
+    .join(' ');
+  // Default uses its established light/dark Radix utility colors. Named
+  // themes use their existing gameSurface B and border tokens instead;
+  // mixing generic slate border/background utilities masks those tokens.
+  const controlFallbackClasses = isNamedTheme
+    ? ''
+    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950';
   const hoverVars = panelBackgroundColor ? { '--wr-option-hover': panelBackgroundColor } : {};
   const switchVars = panelBackgroundColor && controlBackgroundColor
     ? {
@@ -115,6 +129,8 @@ export function getThemeControlPresentation(theme: AppearanceTheme) {
     controlBackgroundColor,
     controlBorderColor: isNamedTheme ? gameSurfaceBorderColor : undefined,
     controlBorderClasses,
+    controlFallbackClasses,
+    menuSurfaceClasses,
     optionClassName: '', // option hover is controlled by the shared menu CSS
     hoverVars,
     switchVars,
