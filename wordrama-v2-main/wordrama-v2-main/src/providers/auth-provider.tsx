@@ -56,7 +56,10 @@ function AuthProvider({ children }: any) {
 
     const currentPath = window.location.pathname;
 
-    const shouldStayOnPage = publicAfterLogoutPaths.includes(currentPath);
+    const shouldStayOnPage =
+      publicAfterLogoutPaths.includes(currentPath) ||
+      currentPath === "/admin" ||
+      currentPath.startsWith("/admin/");
 
     window.location.href = shouldStayOnPage ? currentPath : "/";
   }
