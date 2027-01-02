@@ -14,7 +14,7 @@ import { Keyboard } from '@/components/wordle/components/keyboard/Keyboard';
 import useSound from 'use-sound';
 import { useAuth } from '@/providers/auth-provider';
 import { getWordleGameUiState } from '@/redux/ui/helpers';
-import { useGetCurrentSubscriptionQuery, useGetMyEntitlementsQuery, useGetWordleWordPackQuery, useUpdateSettingsMutation } from '@/redux/api/wordrama';
+import { useGetCurrentSubscriptionQuery, useGetMyEntitlementsQuery, useGetMyWordPacksQuery, useGetWordleWordPackQuery, useUpdateSettingsMutation } from '@/redux/api/wordrama';
 import { appearanceThemes, getAppearanceTheme } from '@/config/themes';
 import { KEYBOARD_STYLES, KEYBOARD_STYLE_IDS, getKeyboardStyleDefinition } from '@/config/keyboardStyles';
 import { getThemePresentation, getThemeControlPresentation } from '@/config/themePresentation';
@@ -47,11 +47,25 @@ function DuelSettingHelp({ text }: { text: string }) {
 }
 
 const DUEL_ENTITLEMENT = 'GAME:WORDRAMA_DUEL';
-const PACK = 'FIVE_LETTER';
+const DUEL_PACKS = [
+  { key: 'THREE_LETTER', name: '3 Letter', length: 3 },
+  { key: 'THREE_LETTER_CRAZY', name: '3 Letter Crazy', length: 3 },
+  { key: 'FOUR_LETTER', name: '4 Letter', length: 4 },
+  { key: 'FIVE_LETTER', name: '5 Letter', length: 5 },
+  { key: 'FIVE_LETTER_CRAZY', name: '5 Letter Crazy', length: 5 },
+  { key: 'FIVE_LETTER_UNHINGED', name: '5 Letter Unhinged', length: 5 },
+  { key: 'SIX_LETTER', name: '6 Letter', length: 6 },
+] as const;
+type DuelPackId = (typeof DUEL_PACKS)[number]['key'];
+const DEFAULT_PACK: DuelPackId = 'FIVE_LETTER';
+function duelPackLength(key: string): number {
+  return DUEL_PACKS.find(pack => pack.key === key)?.length ?? 5;
+}
 
-function pickAnswers(words: string[], previous?: [string, string]): [string, string] | null {
+
+function pickAnswers(words: string[], length: number, previous?: [string, string]): [string, string] | null {
   // Independent secrets: guessing on one board never reveals the other's answer.
-  const options = Array.from(new Set(words.filter(w => /^[a-z]{5}$/i.test(w)).map(w => w.toUpperCase())));
+  const options = Array.from(new Set(words.filter(w => /^[a-z]+$/i.test(w) && w.length === length).map(w => w.toUpperCase())));
   const fresh = options.filter(w => !previous?.includes(w));
   const pool = fresh.length >= 2 ? fresh : options;
   if (pool.length < 2) return null;
@@ -81,6 +95,9 @@ function DuelBoard({ match, side, selected, select, theme, revealing, showResult
   colorblindMode: boolean;
 }) {
   const player = match.players[side];
+  // The winner/answer card uses the same A surface and border contract as Duel Settings.
+  const resultTheme = getThemeControlPresentation(theme);
+  const themedResult = Boolean(resultTheme.panelBackgroundColor);
   const rows = Array.from({ length: MAX_DUEL_GUESSES }, (_, i) => {
     if (i < player.guesses.length) return { word: player.guesses[i], completed: true };
     if (i === player.guesses.length && player.status === 'playing' && !match.finished) return { word: player.draft, completed: false };
@@ -118,12 +135,12 @@ function DuelBoard({ match, side, selected, select, theme, revealing, showResult
           </div>;
         })}
       </div>
-      {showResult && <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 w-max max-w-[calc(100%-0.5rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-white/30 bg-slate-950/95 px-2 py-3 text-white shadow-2xl sm:px-3" aria-label={`${player.name} answer ${match.answers[side]}`}>
+      {showResult && <div className={`pointer-events-none absolute left-1/2 top-1/2 z-10 w-max max-w-[calc(100%-0.5rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl border px-2 py-3 shadow-2xl sm:px-3 ${themedResult ? `${theme.app.text} ${resultTheme.controlBorderClasses}` : "border-white/30 bg-slate-950/95 text-white"}`} style={themedResult ? { backgroundColor: resultTheme.panelBackgroundColor, borderColor: resultTheme.controlBorderColor } : undefined} aria-label={`${player.name} answer ${match.answers[side]}`}>
         <div className="space-y-2 text-center">
-          <div className="text-xs font-bold uppercase tracking-widest text-yellow-300 sm:text-sm">
+          <div className={`text-xs font-bold uppercase tracking-widest sm:text-sm ${themedResult ? theme.feedback.warning : "text-yellow-300"}`}>
             {match.tied ? 'Tie' : match.winner === side ? 'Winner!' : match.winner === null ? 'Draw' : 'Round Over'}
           </div>
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-white/80 sm:text-xs">Answer</div>
+          <div className="text-[10px] font-semibold uppercase tracking-wide opacity-80 sm:text-xs">Answer</div>
           <div className="flex justify-center gap-0.5 sm:gap-1" aria-hidden="true">
             {match.answers[side].split('').map((letter, i) => <span key={i} className="flex aspect-square w-[clamp(18px,3.6vw,48px)] items-center justify-center rounded border border-green-400 bg-green-700 text-base font-extrabold sm:text-xl">{letter}</span>)}
           </div>
@@ -162,6 +179,7 @@ export default function DuelApp() {
   };
   // Regular Wordrama uses the shared Select option's slate focus colors.
   // Hover receives the same treatment for Duel's non-modal Popover menus.
+  const settingsSelectTriggerStyle = { ...settingsSelectStyle, color: gamePanelTextColor ?? 'inherit' };
   const settingsSelectItemClass = 'hover:text-inherit focus-visible:text-inherit';
   const themeButtonClass = `${theme.app.actionButton || theme.button.primary} font-bold`;
   const themeSwitchClass = ''; // A/B switch tracks are handled by shared themeControls.css
@@ -202,7 +220,15 @@ export default function DuelApp() {
       setDuelThemeId(null); // Storage restrictions must not block Duel.
     }
   }, [user?.id, hasAccess, entitlementsLoading, entitlements]);
-  const { currentData: wordPack, isLoading: packLoading, isError: packError } = useGetWordleWordPackQuery(PACK, { skip: !hasAccess });
+  const [selectedPack, setSelectedPack] = useState<DuelPackId>(DEFAULT_PACK);
+  // The next-round selection may change while a completed match still has its original words.
+  const [matchPack, setMatchPack] = useState<DuelPackId>(DEFAULT_PACK);
+  const { data: myWordPacks, isLoading: wordPacksLoading } = useGetMyWordPacksQuery(undefined, { skip: !hasAccess, refetchOnMountOrArgChange: true });
+  const ownedPacks = useMemo(() => new Set<string>(myWordPacks?.data ?? []), [myWordPacks]);
+  const packOwned = ownedPacks.has(selectedPack);
+  const { currentData: wordPack, isFetching: packLoading, isError: packError } = useGetWordleWordPackQuery(selectedPack, { skip: !hasAccess || !packOwned });
+  // Never use a previous pack's cached words while a newly selected dictionary loads.
+  const dictionaryReady = packOwned && !wordPacksLoading && !packLoading && !packError && !!wordPack?.data?.wordList?.length;
   const wordList = useMemo<string[]>(() => wordPack?.data?.wordList ?? [], [wordPack]);
   const allowed = useMemo(() => new Set<string>([...wordList, ...(wordPack?.data?.validGuesses ?? [])].map((w: string) => w.toLowerCase())), [wordList, wordPack]);
   const [match, setMatch] = useState<DuelMatch | null>(null);
@@ -213,11 +239,17 @@ export default function DuelApp() {
   const [queueOpen, setQueueOpen] = useState(false);
   const [queueDraft, setQueueDraft] = useState('');
   const [nextLineupIds, setNextLineupIds] = useState<[string, string] | null>(null);
+  const [nextPlayerMenuOpen, setNextPlayerMenuOpen] = useState<0 | 1 | null>(null);
+  const [nextTimerMenuOpen, setNextTimerMenuOpen] = useState(false);
   const [newMatchPlayer, setNewMatchPlayer] = useState('');
+  useEffect(() => {
+    if (!rosterOpen) { setNextPlayerMenuOpen(null); setNextTimerMenuOpen(false); }
+  }, [rosterOpen]);
   const [message, setMessage] = useState('');
   const [broadcast, setBroadcast] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsMessage, setSettingsMessage] = useState('');
+  const [packMenuOpen, setPackMenuOpen] = useState<string | null>(null);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [keyboardMenuOpen, setKeyboardMenuOpen] = useState(false);
   const [timerMenuOpen, setTimerMenuOpen] = useState(false);
@@ -251,7 +283,7 @@ export default function DuelApp() {
   const [savedSession, setSavedSession] = useState<DuelSession | null>(null);
   const [storageWarning, setStorageWarning] = useState('');
   const recoverySnapshotRef = useRef<DuelSession | null>(null);
-  const recoveryKey = user?.id ? `wordrama-duel-session-v2:${user.id}` : null;
+  const recoveryKey = user?.id ? `wordrama-duel-session-v3:${user.id}` : null;
   const appearanceKey = user?.id ? `wordrama-duel-appearance:${user.id}` : null;
 
   // Account-scoped browser preferences also survive before a match has started.
@@ -302,6 +334,9 @@ export default function DuelApp() {
 
   const resumeSession = () => {
     if (!savedSession) return;
+    if (!ownedPacks.has(savedSession.wordPack)) { setMessage('The saved Word Pack is no longer available on this account.'); return; }
+    setSelectedPack(savedSession.nextWordPack as DuelPackId);
+    setMatchPack(savedSession.wordPack as DuelPackId);
     setMatch(savedSession.match);
     setDuelRoster(savedSession.roster);
     setNames(savedSession.names);
@@ -334,6 +369,8 @@ export default function DuelApp() {
     if (recoveryKey) clearDuelSession(window.localStorage, recoveryKey);
     recoverySnapshotRef.current = null;
     setMatch(null);
+    setSelectedPack(DEFAULT_PACK);
+    setMatchPack(DEFAULT_PACK);
     setDuelRoster(null);
     setNames(['Player 1', 'Player 2']);
     setNextLineupIds(null);
@@ -353,7 +390,7 @@ export default function DuelApp() {
 
   // A ref keeps beforeunload/pagehide snapshots current without effect re-registration.
   recoverySnapshotRef.current = match && duelRoster ? {
-    match, roster: duelRoster, names, kingOfTheHill, allowTies,
+    match, roster: duelRoster, wordPack: matchPack, nextWordPack: selectedPack, names, kingOfTheHill, allowTies,
     confettiEnabled, timerEnabled, timerDuration,
     remaining: [...remainingRef.current] as [number, number], showResults,
     keyboardStyleId, colorblindMode, darkMode: resolvedTheme === 'dark' ? 'dark' : 'light',
@@ -372,7 +409,7 @@ export default function DuelApp() {
       }
     }, 350);
     return () => window.clearTimeout(id);
-  }, [recoveryState, recoveryKey, hasAccess, match, duelRoster, names, kingOfTheHill,
+  }, [recoveryState, recoveryKey, hasAccess, match, duelRoster, selectedPack, matchPack, names, kingOfTheHill,
       allowTies, confettiEnabled, timerEnabled, timerDuration, timerVisible, showResults,
       keyboardStyleId, colorblindMode, resolvedTheme]);
 
@@ -460,6 +497,56 @@ export default function DuelApp() {
     (!item.expires_at || new Date(item.expires_at).getTime() > Date.now())
   );
 
+  // An active round keeps its original dictionary and word length.
+  // Once the round ends, a new pack may be staged for the next matchup.
+  const packLocked = !!match && !match.finished;
+  const choosePack = (id: DuelPackId) => {
+    if (packLocked) return;
+    if (!ownedPacks.has(id)) {
+      const label = DUEL_PACKS.find(item => item.key === id)?.name ?? id;
+      const text = `${label} is locked. Unlock that word pack in the Marketplace first.`;
+      setSettingsMessage(text);
+      setMessage(text);
+      return;
+    }
+    setSelectedPack(id);
+    setSettingsMessage('');
+    setMessage('');
+  };
+
+  const duelPackSelector = (id: string) => (
+    <div className="space-y-2">
+      <label htmlFor={id} className="block text-sm font-semibold">Word Pack</label>
+      <Popover modal={false} open={packMenuOpen === id} onOpenChange={open =>
+        setPackMenuOpen(current => open ? id : current === id ? null : current)}>
+        <PopoverTrigger asChild>
+          <button id={id} type="button" aria-label="Word Pack" aria-haspopup="listbox" aria-expanded={packMenuOpen === id}
+            disabled={packLocked || wordPacksLoading}
+            className={`flex h-10 w-full items-center justify-between rounded-md border ${themeControls.controlFallbackClasses} px-3 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-60 ${settingsColors}`}
+            style={settingsSelectTriggerStyle}>
+            <span>{DUEL_PACKS.find(pack => pack.key === selectedPack)?.name ?? '5 Letter'}{!ownedPacks.has(selectedPack) && !wordPacksLoading ? ' 🔒' : ''}</span>
+            <ChevronDown className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" sideOffset={4} role="listbox" aria-label="Duel word packs"
+          className={`z-[130] box-border w-[var(--radix-popover-trigger-width)] max-h-[min(60vh,24rem)] overflow-y-auto rounded-md border ${themeControls.controlFallbackClasses} p-1 shadow-lg ${settingsColors}`}
+          style={{ ...settingsSelectStyle, ...themeControls.hoverVars }}
+          data-wr-themed-options={themeControls.hoverVars['--wr-option-hover'] ? '' : undefined}>
+          {DUEL_PACKS.map(pack => {
+            const owned = ownedPacks.has(pack.key);
+            return <button key={pack.key} type="button" role="option" aria-selected={selectedPack === pack.key}
+              className={`flex min-h-10 w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm ${settingsSelectItemClass} ${owned ? '' : 'opacity-60'}`}
+              onClick={() => { choosePack(pack.key); setPackMenuOpen(null); }}>
+              <span className="w-4 shrink-0">{selectedPack === pack.key ? '✓' : ''}</span>
+              <span>{pack.name}{owned ? '' : ' 🔒'}</span>
+            </button>;
+          })}
+        </PopoverContent>
+      </Popover>
+      {packLocked && <p className="text-xs opacity-75">Word packs can only change between rounds.</p>}
+    </div>
+  );
+
   const changeKeyboardStyle = (id: string) => {
     if (!Object.values(KEYBOARD_STYLE_IDS).some(value => value === id)) return;
     dispatch(setWordleGameUiState({ keyboardStyleId: id }));
@@ -506,10 +593,12 @@ export default function DuelApp() {
   }, [broadcast, settingsOpen]);
 
   const begin = () => {
-    const answers = pickAnswers(wordList);
-    if (!answers) { setMessage('At least two distinct five-letter words are required.'); return; }
+    if (!dictionaryReady || !packOwned) { setMessage('Wait for your entitled word pack to finish loading.'); return; }
+    const answers = pickAnswers(wordList, duelPackLength(selectedPack));
+    if (!answers) { setMessage('At least two distinct words are required in this pack.'); return; }
     const clean: [string, string] = [names[0].trim() || 'Player 1', names[1].trim() || 'Player 2'];
     setDuelRoster(createDuelRoster(clean));
+    setMatchPack(selectedPack);
     setMatch(createDuelMatch(answers, clean));
     resetTimer();
     setRosterOpen(false);
@@ -547,9 +636,11 @@ export default function DuelApp() {
     }
     const next = confirmDuelLineup(duelRoster, nextLineupIds, kingOfTheHill);
     if (next === duelRoster) { setMessage('Select two different, available players.'); return; }
-    const answers = pickAnswers(wordList, match.answers);
-    if (!answers) { setMessage('At least two five-letter solutions are required.'); return; }
+    if (!dictionaryReady || !packOwned) { setMessage('Wait for your entitled word pack to finish loading.'); return; }
+    const answers = pickAnswers(wordList, duelPackLength(selectedPack), match.answers);
+    if (!answers) { setMessage('At least two solutions are required in this pack.'); return; }
     setDuelRoster(next);
+    setMatchPack(selectedPack);
     setMatch(createDuelMatch(answers, [next.active[0].name, next.active[1].name], next.round, [next.active[0].wins, next.active[1].wins]));
     resetTimer();
     setNames([next.active[0].name, next.active[1].name]);
@@ -567,6 +658,7 @@ export default function DuelApp() {
   };
   const submit = () => {
     if (!match || match.finished || queueOpen || rosterOpen || settingsOpen) return;
+    if (!dictionaryReady || selectedPack !== matchPack) { setMessage('The match dictionary is unavailable.'); return; }
     const { match: next, error } = submitDuelGuess(match, match.activeSide, allowed, { allowTies });
     if (error) { setMessage(error); return; }
     remainingRef.current[match.activeSide] = timerDuration;
@@ -834,14 +926,39 @@ export default function DuelApp() {
       </div>
       {!match ? <section className={`mx-auto w-full max-w-2xl rounded-xl border p-5 space-y-4 ${theme.app.panel}`}>
         <h2 className="text-xl font-bold">Start a Duel</h2>
-        <p className="text-sm">One host controls both boards. Different five-letter words, six guesses each, first to solve their own word wins. No scores, streaks, or coins are saved.</p>
+        <p className="text-sm">One host controls both boards. Independent words from the selected pack, six guesses each. First to solve wins. No scores, streaks, or coins are saved.</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {names.map((name, i) => <label key={i} className="block text-sm">Player {i + 1} name
-            <input className="mt-1 w-full rounded-lg border bg-transparent p-3" maxLength={28} value={name} onChange={e => setNames(old => old.map((v, j) => i === j ? e.target.value : v) as [string, string])} />
+            <input className={`mt-1 w-full rounded-lg border p-3 ${themeControls.controlFallbackClasses} ${settingsColors}`} style={settingsSelectTriggerStyle} maxLength={28} value={name} onChange={e => setNames(old => old.map((v, j) => i === j ? e.target.value : v) as [string, string])} />
           </label>)}
         </div>
-        <Button type="button" className={themeButtonClass} disabled={packLoading || packError || !wordList.length} onClick={() => begin()}>{packLoading ? 'Loading word pack…' : 'Start Duel'}</Button>
+        {duelPackSelector('duel-pack-setup')}
+        <div className="border-t border-current/20 pt-3 space-y-3">
+          <div className="flex items-center justify-between gap-3 text-sm font-semibold">
+            <div className="flex items-center gap-1.5">King of the Hill<DuelSettingHelp text="Winner stays, challenger rotates in after a round. The host confirms the lineup." /></div>
+            <Switch data-wr-theme-switch={themeControls.themedSwitch ? '' : undefined} style={themeControls.switchVars as React.CSSProperties} activeTrackClassName={themeControls.themedSwitch ? themeControls.activeTrackClassName : undefined} checked={kingOfTheHill} onCheckedChange={toggleKingOfTheHill} className={themeSwitchClass} />
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm font-semibold">
+            <div className="flex items-center gap-1.5">Allow Ties<DuelSettingHelp text="The second player may tie by solving in the same number of guesses as the first." /></div>
+            <Switch data-wr-theme-switch={themeControls.themedSwitch ? '' : undefined} style={themeControls.switchVars as React.CSSProperties} activeTrackClassName={themeControls.themedSwitch ? themeControls.activeTrackClassName : undefined} checked={allowTies} onCheckedChange={toggleTies} className={themeSwitchClass} />
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm font-semibold">
+            <div className="flex items-center gap-1.5">Guess Timer<DuelSettingHelp text="Optional limit per guess. A timeout consumes an attempt. Dialogs and hidden tabs pause the timer." /></div>
+            <Switch data-wr-theme-switch={themeControls.themedSwitch ? '' : undefined} style={themeControls.switchVars as React.CSSProperties} activeTrackClassName={themeControls.themedSwitch ? themeControls.activeTrackClassName : undefined} checked={timerEnabled} onCheckedChange={changeTimerEnabled} className={themeSwitchClass} />
+          </div>
+          {timerEnabled && <div className="flex flex-wrap items-center gap-2 text-sm">
+            <label htmlFor="duel-start-timer">Seconds per guess</label>
+            <select id="duel-start-timer" className={`rounded-md border p-2 ${settingsColors}`} style={settingsSelectStyle}
+              value={timerPreset} onChange={e => { const preset = e.target.value; setTimerPreset(preset); if (preset !== 'custom') changeTimerDuration(Number(preset)); }}>
+              {['60','90','120','custom'].map(value => <option key={value} value={value}>{value === 'custom' ? 'Custom' : value}</option>)}
+            </select>
+            {timerPreset === 'custom' && <input aria-label="Custom seconds per guess" type="number" min={10} max={300} value={timerDuration}
+              className="w-20 rounded-md border bg-transparent p-2" onChange={e => changeTimerDuration(Number(e.target.value))} />}
+          </div>}
+        </div>
+        <Button type="button" className={themeButtonClass} disabled={!dictionaryReady || !wordList.length} onClick={() => begin()}>{packLoading || wordPacksLoading ? 'Loading word pack…' : 'Start Duel'}</Button>
         {packError && <p role="alert">Unable to load the Wordrama dictionary.</p>}
+        {!packOwned && !wordPacksLoading && <p role="alert">This word pack is locked for your account.</p>}
       </section> : <>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 py-1">
           <span aria-hidden="true" />
@@ -877,7 +994,7 @@ export default function DuelApp() {
         </div>
         {/* Only broadcast centers boards in the remaining viewport height.
             Normal mode keeps boards in document flow so zoom can scroll cleanly. */}
-        <div className={`duel-board-stage relative mx-auto w-full max-w-[840px] ${broadcast ? 'duel-broadcast-stage min-h-0 flex-1' : 'shrink-0'}`}>
+        <div data-duel-length={match.answers[0].length} style={{ '--duel-word-length': match.answers[0].length, '--duel-viewport-denominator': match.answers[0].length === 6 ? 13.2 : 11.1 } as React.CSSProperties} className={`duel-board-stage relative mx-auto w-full max-w-[840px] ${broadcast ? 'duel-broadcast-stage min-h-0 flex-1' : 'shrink-0'}`}>
           <div className={`${broadcast ? 'absolute inset-0 items-center' : 'relative items-start'} grid grid-cols-2 justify-items-center gap-1 sm:gap-3`}>
             <DuelBoard match={match} side={0} selected={match.activeSide === 0} select={() => { if (!match.finished && (!match.pendingTie || getDuelTieResponder(match) === 0) && match.players[0].status === 'playing') setMatch({ ...match, activeSide: 0 }); }} theme={theme} colorblindMode={colorblindMode} revealing={revealing} showResult={match.finished && showResults && !revealing} timerActive={timerEnabled && !match.finished && match.activeSide === 0} timerSeconds={Math.ceil(timerVisible)}/>
             <DuelBoard match={match} side={1} selected={match.activeSide === 1} select={() => { if (!match.finished && (!match.pendingTie || getDuelTieResponder(match) === 1) && match.players[1].status === 'playing') setMatch({ ...match, activeSide: 1 }); }} theme={theme} colorblindMode={colorblindMode} revealing={revealing} showResult={match.finished && showResults && !revealing} timerActive={timerEnabled && !match.finished && match.activeSide === 1} timerSeconds={Math.ceil(timerVisible)}/>
@@ -949,15 +1066,41 @@ export default function DuelApp() {
       </section>
     </div>}
     {rosterOpen && match && duelRoster && nextLineupIds && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 p-3" onMouseDown={e => { if (e.target === e.currentTarget) setRosterOpen(false); }}>
-      <section role="dialog" aria-modal="true" aria-label="Next match players" className={`w-full max-w-lg max-h-[90dvh] overflow-y-auto space-y-4 rounded-xl border p-5 shadow-2xl ${theme.app.panel}`}>
+      <section role="dialog" aria-modal="true" aria-label="Next match players" className={`w-full max-w-lg max-h-[90dvh] overflow-y-auto space-y-4 rounded-xl border p-5 shadow-2xl ${theme.app.panel}`} style={{ backgroundColor: themeControls.panelBackgroundColor }}>
         <h2 className="text-xl font-bold">Next Match</h2>
         <p className="text-sm opacity-80">{kingOfTheHill ? 'The winner stays in Player 1 when there is a challenger waiting. You can change either selection.' : 'Keep your competitors or select different players.'} Wins follow the person, not the board.</p>
-        {([0, 1] as const).map(index => <label key={index} className="block space-y-1 text-sm font-semibold">
-          Player {index + 1}
-          <select className="w-full rounded border bg-slate-900 p-2 text-white" value={nextLineupIds[index]} onChange={e => setNextLineupIds(old => old ? old.map((value, i) => i === index ? e.target.value : value) as [string, string] : old)}>
-            {availableNextDuelPlayers(duelRoster, kingOfTheHill).map(entry => <option key={entry.id} value={entry.id}>{entry.name} · {entry.wins} wins · #{entry.id.slice(5)}</option>)}
-          </select>
-        </label>)}
+        {([0, 1] as const).map(index => {
+          const players = availableNextDuelPlayers(duelRoster, kingOfTheHill);
+          const selected = players.find(player => player.id === nextLineupIds[index]);
+          return <div key={index} className="space-y-1 text-sm font-semibold">
+            <span id={`duel-next-player-label-${index}`}>Player {index + 1}</span>
+            <Popover modal={false} open={nextPlayerMenuOpen === index}
+              onOpenChange={open => setNextPlayerMenuOpen(open ? index : null)}>
+              <PopoverTrigger asChild>
+                <button type="button" aria-labelledby={`duel-next-player-label-${index}`}
+                  aria-haspopup="listbox"
+                  className={`flex h-10 w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm ${themeControls.controlFallbackClasses} ${settingsColors}`}
+                  style={settingsSelectTriggerStyle}>
+                  <span className="min-w-0 truncate">{selected ? `${selected.name} · ${selected.wins} wins · #${selected.id.slice(5)}` : 'Select a player'}</span>
+                  <ChevronDown className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="start" sideOffset={4} role="listbox"
+                aria-label={`Player ${index + 1} selection`}
+                className={`z-[130] box-border w-[var(--radix-popover-trigger-width)] max-h-[min(48vh,20rem)] overflow-y-auto rounded-md border p-1 shadow-lg ${themeControls.controlFallbackClasses} ${settingsColors}`}
+                style={{ ...settingsSelectStyle, ...themeControls.hoverVars }}
+                data-wr-themed-options={themeControls.hoverVars['--wr-option-hover'] ? '' : undefined}>
+                {players.map(entry => <button key={entry.id} type="button" role="option"
+                  aria-selected={entry.id === nextLineupIds[index]}
+                  className={`flex min-h-10 w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm outline-none ${settingsSelectItemClass}`}
+                  onClick={() => { setNextLineupIds(old => old ? old.map((value, i) => i === index ? entry.id : value) as [string, string] : old); setNextPlayerMenuOpen(null); }}>
+                  <span className="w-4 shrink-0">{entry.id === nextLineupIds[index] ? '✓' : ''}</span>
+                  <span className="min-w-0 truncate">{entry.name} · {entry.wins} wins · #{entry.id.slice(5)}</span>
+                </button>)}
+              </PopoverContent>
+            </Popover>
+          </div>;
+        })}
         {nextLineupIds[0] === nextLineupIds[1] && <p role="alert" className="text-sm text-yellow-300">Select two different competitors.</p>}
         <form onSubmit={e => {
           e.preventDefault();
@@ -967,31 +1110,89 @@ export default function DuelApp() {
           setNextLineupIds(old => old ? [old[0], newId] : old);
           setNewMatchPlayer('');
         }} className="flex gap-2">
-          <input aria-label="Add a new challenger" className="min-w-0 flex-1 rounded border bg-transparent p-2" maxLength={28} placeholder="Add new player" value={newMatchPlayer} onChange={e => setNewMatchPlayer(e.target.value)} />
-          <Button type="submit" variant="default" disabled={!newMatchPlayer.trim()}>Add as Player 2</Button>
+          <input aria-label="Add a new challenger" className={`min-w-0 flex-1 rounded-md border p-2 ${themeControls.controlFallbackClasses} ${settingsColors}`} style={settingsSelectTriggerStyle} maxLength={28} placeholder="Add new player" value={newMatchPlayer} onChange={e => setNewMatchPlayer(e.target.value)} />
+          <Button type="submit" className={themeButtonClass} disabled={!newMatchPlayer.trim()}>Add as Player 2</Button>
         </form>
+        {/* Next-round rules use the same state, theme contract and entitlement guard as Duel Settings. */}
+        <div className="border-t border-current/20 pt-4 space-y-3">
+          <h3 className="text-sm font-bold">Next Match Rules</h3>
+          {duelPackSelector('duel-pack-next-match')}
+          <div className="flex items-center justify-between gap-3 text-sm font-semibold">
+            <div className="flex min-w-0 items-center gap-1.5"><span>King of the Hill</span><DuelSettingHelp text="Winner stays, challenger rotates in after a round. The host confirms the lineup." /></div>
+            <Switch data-wr-theme-switch={themeControls.themedSwitch ? '' : undefined}
+              style={themeControls.switchVars as React.CSSProperties}
+              activeTrackClassName={themeControls.themedSwitch ? themeControls.activeTrackClassName : undefined}
+              checked={kingOfTheHill} onCheckedChange={toggleKingOfTheHill} className={themeSwitchClass} />
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm font-semibold">
+            <div className="flex min-w-0 items-center gap-1.5"><span>Allow Ties</span><DuelSettingHelp text="The second player may tie by solving in the same number of guesses as the first." /></div>
+            <Switch data-wr-theme-switch={themeControls.themedSwitch ? '' : undefined}
+              style={themeControls.switchVars as React.CSSProperties}
+              activeTrackClassName={themeControls.themedSwitch ? themeControls.activeTrackClassName : undefined}
+              checked={allowTies} onCheckedChange={toggleTies} className={themeSwitchClass} />
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm font-semibold">
+            <div className="flex min-w-0 items-center gap-1.5"><span>Guess Timer</span><DuelSettingHelp text="Optional limit per guess. A timeout consumes an attempt. Dialogs and hidden tabs pause the timer." /></div>
+            <Switch data-wr-theme-switch={themeControls.themedSwitch ? '' : undefined}
+              style={themeControls.switchVars as React.CSSProperties}
+              activeTrackClassName={themeControls.themedSwitch ? themeControls.activeTrackClassName : undefined}
+              checked={timerEnabled} onCheckedChange={changeTimerEnabled} className={themeSwitchClass} />
+          </div>
+          {timerEnabled && <div className="flex flex-wrap items-center gap-2 text-sm">
+            <label htmlFor="duel-next-timer">Seconds per guess</label>
+            <Popover modal={false} open={nextTimerMenuOpen} onOpenChange={setNextTimerMenuOpen}>
+              <PopoverTrigger asChild>
+                <button id="duel-next-timer" type="button" aria-haspopup="listbox"
+                  className={`flex h-9 w-[112px] items-center justify-between gap-2 rounded-md border px-3 text-sm ${themeControls.controlFallbackClasses} ${settingsColors}`}
+                  style={settingsSelectTriggerStyle}>
+                  <span>{timerPreset === 'custom' ? 'Custom' : timerPreset}</span>
+                  <ChevronDown className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="start" sideOffset={4} role="listbox" aria-label="Next match timer duration"
+                className={`z-[130] box-border w-[var(--radix-popover-trigger-width)] rounded-md border p-1 shadow-lg ${themeControls.controlFallbackClasses} ${settingsColors}`}
+                style={{ ...settingsSelectStyle, ...themeControls.hoverVars }}
+                data-wr-themed-options={themeControls.hoverVars['--wr-option-hover'] ? '' : undefined}>
+                {['60', '90', '120', 'custom'].map(value => <button key={value} type="button" role="option"
+                  aria-selected={timerPreset === value}
+                  className={`flex min-h-10 w-full items-center rounded-sm px-3 py-2 text-left text-sm outline-none ${settingsSelectItemClass}`}
+                  onClick={() => { setTimerPreset(value); if (value !== 'custom') changeTimerDuration(Number(value)); setNextTimerMenuOpen(false); }}>
+                  {value === 'custom' ? 'Custom' : value}
+                </button>)}
+              </PopoverContent>
+            </Popover>
+            {timerPreset === 'custom' && <input aria-label="Next match custom seconds per guess"
+              type="number" min={10} max={300} value={timerDuration}
+              className={`w-20 rounded-md border p-2 ${themeControls.controlFallbackClasses} ${settingsColors}`}
+              style={settingsSelectTriggerStyle}
+              onChange={e => changeTimerDuration(Number(e.target.value))} />}
+          </div>}
+          {!dictionaryReady && packOwned && <p className="text-xs opacity-75" role="status">Loading the selected word pack before the next match.</p>}
+          {!packOwned && !wordPacksLoading && <p role="alert" className="text-xs">This word pack is not available to this account.</p>}
+        </div>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="default" onClick={() => setRosterOpen(false)}>Cancel</Button>
-          <Button type="button" className={themeButtonClass} disabled={nextLineupIds[0] === nextLineupIds[1]} onClick={beginNextRound}>Start Next Match</Button>
+          <Button type="button" className={themeButtonClass} onClick={() => setRosterOpen(false)}>Cancel</Button>
+          <Button type="button" className={themeButtonClass} disabled={nextLineupIds[0] === nextLineupIds[1] || !dictionaryReady} onClick={beginNextRound}>Start Next Match</Button>
         </div>
       </section>
     </div>}
     {settingsOpen && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 p-4" onMouseDown={e => { if (e.target === e.currentTarget) setSettingsOpen(false); }}>
       <section role="dialog" aria-modal="true" aria-label="Duel settings" className={`w-full max-w-md max-h-[90dvh] overflow-y-auto space-y-4 rounded-xl border p-5 shadow-2xl ${theme.app.panel}`} style={{ backgroundColor: themeControls.panelBackgroundColor }}>
         <div className="flex items-center justify-between gap-2"><h2 className="text-xl font-bold">Duel Settings</h2><Button type="button" variant="default" size="sm" className={themeButtonClass} onClick={() => setSettingsOpen(false)}>Close ×</Button></div>
+        {duelPackSelector('duel-pack-settings')}
         <div className="space-y-2">
           <label htmlFor="duel-theme" className="block text-sm font-semibold">Appearance Theme</label>
           <Popover modal={false} open={themeMenuOpen} onOpenChange={setThemeMenuOpen}>
             <PopoverTrigger asChild>
               <button id="duel-theme" type="button" aria-label="Appearance theme" aria-haspopup="listbox" aria-expanded={themeMenuOpen}
-                className={`flex h-10 w-full items-center justify-between rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-left text-sm ${settingsColors}`}
-                style={{ ...settingsSelectStyle, color: theme.meta.id === "theme.default" ? "inherit" : settingsSelectStyle.color }}>
+                className={`flex h-10 w-full items-center justify-between rounded-md border ${themeControls.controlFallbackClasses} px-3 py-2 text-left text-sm ${settingsColors}`}
+                style={settingsSelectTriggerStyle}>
                 <span>{appearanceThemes.find(item => item.meta.id === (duelThemeId || ui?.appearanceThemeId))?.meta.name || 'Default'}{(() => { const item = appearanceThemes.find(item => item.meta.id === (duelThemeId || ui?.appearanceThemeId)); return item && item.meta.availability !== 'free' ? (item.meta.entitlementKey && hasActiveEntitlement(item.meta.entitlementKey) ? ' ✨' : ' 🔒') : ''; })()}</span>
                 <ChevronDown className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
               </button>
             </PopoverTrigger>
             <PopoverContent align="start" sideOffset={4} role="listbox" aria-label="Appearance themes"
-              className={`z-[130] box-border w-[var(--radix-popover-trigger-width)] max-h-[min(60vh,24rem)] overflow-y-auto rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-1 shadow-lg ${settingsColors}`}
+              className={`z-[130] box-border w-[var(--radix-popover-trigger-width)] max-h-[min(60vh,24rem)] overflow-y-auto rounded-md border ${themeControls.controlFallbackClasses} p-1 shadow-lg ${settingsColors}`}
               style={{ ...settingsSelectStyle, ...themeControls.hoverVars }}
               data-wr-themed-options={themeControls.hoverVars['--wr-option-hover'] ? '' : undefined}>
               <div className="px-3 py-2 text-sm font-semibold">Themes</div>
@@ -1012,14 +1213,14 @@ export default function DuelApp() {
           <Popover modal={false} open={keyboardMenuOpen} onOpenChange={setKeyboardMenuOpen}>
             <PopoverTrigger asChild>
               <button id="duel-keyboard-style" type="button" aria-label="Keyboard Style" aria-haspopup="listbox" aria-expanded={keyboardMenuOpen}
-                className={`flex h-10 w-full items-center justify-between rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-left text-sm ${settingsColors}`}
-                style={{ ...settingsSelectStyle, color: theme.meta.id === 'theme.default' ? 'inherit' : settingsSelectStyle.color }}>
+                className={`flex h-10 w-full items-center justify-between rounded-md border ${themeControls.controlFallbackClasses} px-3 py-2 text-left text-sm ${settingsColors}`}
+                style={settingsSelectTriggerStyle}>
                 <span>{getKeyboardStyleDefinition(keyboardStyleId).meta.name}</span>
                 <ChevronDown className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
               </button>
             </PopoverTrigger>
             <PopoverContent align="start" sideOffset={4} role="listbox" aria-label="Keyboard styles"
-              className={`z-[130] box-border w-[var(--radix-popover-trigger-width)] rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-1 shadow-lg ${settingsColors}`}
+              className={`z-[130] box-border w-[var(--radix-popover-trigger-width)] rounded-md border ${themeControls.controlFallbackClasses} p-1 shadow-lg ${settingsColors}`}
               style={{ ...settingsSelectStyle, ...themeControls.hoverVars }}
               data-wr-themed-options={themeControls.hoverVars['--wr-option-hover'] ? '' : undefined}>
               {Object.values(KEYBOARD_STYLES).map(item => (
@@ -1052,14 +1253,14 @@ export default function DuelApp() {
           <Popover modal={false} open={timerMenuOpen} onOpenChange={setTimerMenuOpen}>
             <PopoverTrigger asChild>
               <button id="duel-timer-duration" type="button" disabled={timerLocked} aria-label="Seconds per guess" aria-haspopup="listbox" aria-expanded={timerMenuOpen}
-                className={`flex h-9 w-[112px] items-center justify-between rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 ${settingsColors}`}
-                style={{ ...settingsSelectStyle, color: theme.meta.id === "theme.default" ? "inherit" : settingsSelectStyle.color }}>
+                className={`flex h-9 w-[112px] items-center justify-between rounded-md border ${themeControls.controlFallbackClasses} px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50 ${settingsColors}`}
+                style={settingsSelectTriggerStyle}>
                 <span>{timerPreset === 'custom' ? 'Custom' : timerPreset}</span>
                 <ChevronDown className="h-4 w-4 shrink-0 opacity-70" aria-hidden="true" />
               </button>
             </PopoverTrigger>
             <PopoverContent align="start" sideOffset={4} role="listbox" aria-label="Guess timer duration"
-              className={`z-[130] box-border w-[var(--radix-popover-trigger-width)] rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-1 shadow-lg ${settingsColors}`}
+              className={`z-[130] box-border w-[var(--radix-popover-trigger-width)] rounded-md border ${themeControls.controlFallbackClasses} p-1 shadow-lg ${settingsColors}`}
               style={{ ...settingsSelectStyle, ...themeControls.hoverVars }}
               data-wr-themed-options={themeControls.hoverVars['--wr-option-hover'] ? '' : undefined}>
               {['60', '90', '120', 'custom'].map(preset => (

@@ -15,7 +15,7 @@ const makeStorage = () => {
 const snapshot = (): DuelSession => ({
   match: updateDuelDraft(createDuelMatch(['CRANE', 'SHOUT'], ['Amy', 'Ben']), 0, 'ST'),
   roster: enqueueDuelPlayer(createDuelRoster(['Amy', 'Ben']), 'Carlos'),
-  names: ['Amy', 'Ben'], kingOfTheHill: true, allowTies: true,
+  names: ['Amy', 'Ben'], wordPack: 'FIVE_LETTER', nextWordPack: 'FIVE_LETTER', kingOfTheHill: true, allowTies: true,
   confettiEnabled: false, timerEnabled: true, timerDuration: 90,
   remaining: [37.25, 75.5], showResults: true,
   keyboardStyleId: KEYBOARD_STYLE_IDS.FLAT, colorblindMode: false, darkMode: 'light',
@@ -73,6 +73,24 @@ describe('Duel browser session recovery', () => {
     const original = snapshot();
     expect(isDuelSession({...original, match: {...original.match, answers: ['BAD', 'SHOUT']}})).toBe(false);
     expect(isDuelSession({...original, remaining: [Infinity, 32]})).toBe(false);
+    expect(isDuelSession({...original, wordPack: 'TWENTYTHREE_LETTER'})).toBe(false);
+    expect(isDuelSession({...original, wordPack: 'THREE_LETTER'})).toBe(false);
+    expect(isDuelSession({...original, nextWordPack: 'BOGUS'})).toBe(false);
+  });
+  test('restores three- and six-letter Duel sessions with drafts and guesses', () => {
+    for (const [pack, answers, draft] of [
+      ['THREE_LETTER', ['CAT', 'DOG'], 'CA'],
+      ['SIX_LETTER', ['PLANET', 'SPIRIT'], 'PLAN'],
+    ] as const) {
+      const session = snapshot();
+      session.wordPack = pack;
+      session.nextWordPack = pack;
+      session.match = updateDuelDraft(createDuelMatch([...answers] as [string,string], ['Amy','Ben']), 0, draft);
+      const storage = makeStorage();
+      expect(saveDuelSession(storage, 'host-a', session)).toBe(true);
+      expect(loadDuelSession(storage, 'host-a')?.wordPack).toBe(pack);
+      expect(loadDuelSession(storage, 'host-a')?.match.players[0].draft).toBe(draft);
+    }
   });
   test('retains completed round results and settled roster', () => {
     const storage = makeStorage();
