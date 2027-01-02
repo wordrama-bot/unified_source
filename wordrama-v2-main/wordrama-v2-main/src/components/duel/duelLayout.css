@@ -6,12 +6,12 @@
   min-height: 0;
 }
 .duel-board-stage > div {
-  --duel-tile: max(12px, min(76px, calc((100dvh - 500px) / 6), calc((100vw - 90px) / 11.1)));
+  --duel-tile: max(12px, min(76px, calc((100dvh - 500px) / 6), calc((100vw - 90px) / var(--duel-viewport-denominator, 11.1))));
 }
 /* Smaller captures need tighter tile and column spacing. */
 @media (max-width: 640px) {
   .duel-board-stage > div {
-    --duel-tile: max(10px, min(64px, calc((100dvh - 470px) / 6), calc((100vw - 28px) / 11.1)));
+    --duel-tile: max(10px, min(64px, calc((100dvh - 470px) / 6), calc((100vw - 28px) / var(--duel-viewport-denominator, 11.1))));
   }
 }
 
@@ -22,7 +22,7 @@
 }
 .duel-board-panel {
   box-sizing: border-box;
-  width: calc(5 * var(--duel-tile) + 4 * var(--duel-gap) + 12px);
+  width: calc(var(--duel-word-length, 5) * var(--duel-tile) + (var(--duel-word-length, 5) - 1) * var(--duel-gap) + 12px);
   min-width: 0;
   flex: none;
 }
@@ -31,7 +31,7 @@
 }
 .duel-board-row {
   display: grid;
-  grid-template-columns: repeat(5, var(--duel-tile));
+  grid-template-columns: repeat(var(--duel-word-length, 5), var(--duel-tile));
   gap: var(--duel-gap);
   width: max-content;
 }
@@ -52,10 +52,22 @@
 
 /* Duel v1.2: broadcast-only tile budget leaves clear space for status and keyboard. */
 .duel-board-stage.duel-broadcast-stage > div {
-  --duel-tile: max(10px, min(70px, calc((100dvh - 570px) / 6), calc((100vw - 90px) / 11.1)));
+  --duel-tile: max(10px, min(70px, calc((100dvh - 570px) / 6), calc((100vw - 90px) / var(--duel-viewport-denominator, 11.1))));
 }
 @media (max-width: 640px) {
   .duel-board-stage.duel-broadcast-stage > div {
-    --duel-tile: max(10px, min(62px, calc((100dvh - 545px) / 6), calc((100vw - 28px) / 11.1)));
+    --duel-tile: max(10px, min(62px, calc((100dvh - 545px) / 6), calc((100vw - 28px) / var(--duel-viewport-denominator, 11.1))));
   }
 }
+
+/* Six-letter boards must fit SIDE BY SIDE inside the 840px stage, including
+   both panel paddings, tile gaps and the grid's inter-panel gap. The cap
+   applies in both normal and broadcast views and scales down on narrow screens.
+   Other word lengths retain their existing sizing. */
+.duel-board-stage[data-duel-length="6"] > div {
+  --duel-tile: max(10px, min(62px, calc((100vw - 100px) / 14), calc((100dvh - 500px) / 6)));
+}
+.duel-board-stage.duel-broadcast-stage[data-duel-length="6"] > div {
+  --duel-tile: max(10px, min(62px, calc((100vw - 100px) / 14), calc((100dvh - 570px) / 6)));
+}
+

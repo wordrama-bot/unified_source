@@ -2,9 +2,13 @@ import type { DuelMatch } from './duelEngine';
 import type { DuelRoster } from './duelQueue';
 import { KEYBOARD_STYLE_IDS, type KeyboardStyleId } from '@/config/keyboardStyles';
 
+const DUEL_PACK_LENGTHS: Record<string, number> = { THREE_LETTER: 3, THREE_LETTER_CRAZY: 3, FOUR_LETTER: 4, FIVE_LETTER: 5, FIVE_LETTER_CRAZY: 5, FIVE_LETTER_UNHINGED: 5, SIX_LETTER: 6 };
+
 /** Versioned, account-scoped, browser-only host snapshot. No server writes. */
 export type DuelSession = {
   match: DuelMatch;
+  wordPack: string;
+  nextWordPack: string;
   roster: DuelRoster;
   names: [string, string];
   kingOfTheHill: boolean;
@@ -20,31 +24,33 @@ export type DuelSession = {
 };
 
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-const VERSION = 2;
+const VERSION = 3;
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isString = (v: unknown): v is string => typeof v === 'string';
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 const isUInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 const isSide = (v: unknown): v is 0 | 1 => v === 0 || v === 1;
-const isDuelWord = (v: unknown): v is string => isString(v) && /^[A-Z]{5}$/.test(v);
-const isGuess = (v: unknown): v is string => isString(v) && /^[A-Z ]{5}$/.test(v);
+const isDuelWord = (v: unknown, size: number): v is string => isString(v) && new RegExp(`^[A-Z]{${size}}$`).test(v);
+const isGuess = (v: unknown, size: number): v is string => isString(v) && v.length === size && /^[A-Z ]+$/.test(v);
 const isPair = (v: unknown, validate: (value: unknown) => boolean): v is [unknown, unknown] =>
   Array.isArray(v) && v.length === 2 && v.every(validate);
 const isEntrant = (v: unknown): boolean => isRecord(v) && isString(v.id) && /^duel-\d+$/.test(v.id) &&
   isString(v.name) && v.name.length > 0 && v.name.length <= 28 &&
   isUInt(v.wins) && isUInt(v.consecutiveWins);
-const isPlayer = (v: unknown): boolean => isRecord(v) && isString(v.name) && v.name.length <= 28 &&
-  Array.isArray(v.guesses) && v.guesses.length <= 6 && v.guesses.every(isGuess) &&
-  isString(v.draft) && /^[A-Z ]{0,5}$/.test(v.draft) &&
+const isPlayer = (v: unknown, size: number): boolean => isRecord(v) && isString(v.name) && v.name.length <= 28 &&
+  Array.isArray(v.guesses) && v.guesses.length <= 6 && v.guesses.every(guess => isGuess(guess, size)) &&
+  isString(v.draft) && v.draft.length <= size && /^[A-Z ]*$/.test(v.draft) &&
   ['playing', 'won', 'lost'].includes(String(v.status));
 
 /** Reject corrupt and obsolete data rather than loading broken game state. */
 export function isDuelSession(value: unknown): value is DuelSession {
   if (!isRecord(value)) return false;
   const { match: m, roster: r } = value;
+  const size = DUEL_PACK_LENGTHS[value.wordPack as string];
+  if (!size || !DUEL_PACK_LENGTHS[value.nextWordPack as string]) return false;
   if (!isRecord(m) || !isRecord(r)) return false;
-  if (!isPair(m.answers, isDuelWord) || m.answers[0] === m.answers[1] ||
-      !isPair(m.players, isPlayer) || !isSide(m.activeSide) ||
+  if (!isPair(m.answers, answer => isDuelWord(answer, size)) || m.answers[0] === m.answers[1] ||
+      !isPair(m.players, player => isPlayer(player, size)) || !isSide(m.activeSide) ||
       !(m.winner === null || isSide(m.winner)) ||
       !isBool(m.tied) || !isBool(m.pendingTie) || !isBool(m.finished) ||
       !isUInt(m.round) || m.round < 1 || !isPair(m.wins, isUInt)) return false;

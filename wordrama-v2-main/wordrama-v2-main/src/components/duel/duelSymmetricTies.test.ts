@@ -105,7 +105,7 @@ describe('Duel v1.3.1 symmetric tie opportunities', () => {
     const session = { match: m, roster, names: ['Player 1', 'Player 2'] as [string, string],
       kingOfTheHill: false, allowTies: true, confettiEnabled: true, timerEnabled: true,
       timerDuration: 90, remaining: [75, 90] as [number, number], showResults: true,
-      keyboardStyleId: 'keyboard-style.flat', colorblindMode: false, darkMode: 'light' as const };
+      keyboardStyleId: 'keyboard-style.flat', colorblindMode: false, darkMode: 'light' as const, wordPack: 'FIVE_LETTER', nextWordPack: 'FIVE_LETTER' };
     expect(isDuelSession(session)).toBe(true);
     const restored = JSON.parse(JSON.stringify(session)) as typeof session;
     expect(getDuelTieResponder(restored.match)).toBe(0);
