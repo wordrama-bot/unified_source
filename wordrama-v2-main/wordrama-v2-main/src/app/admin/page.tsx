@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import AdminAnalytics from "@/components/admin/AdminAnalytics";
 import AdminAudienceReport, { type ReportKind } from "@/components/admin/AdminAudienceReport";
 import Link from "next/link";
+import { useAuth } from "@/providers/auth-provider";
 import {
   useGetAdminMeQuery,
   useGetAdminOverviewQuery,
@@ -13,6 +14,7 @@ import {
 } from "@/redux/api/wordrama";
 
 export default function AdminDashboardPage() {
+  const { logout } = useAuth();
   const [search, setSearch] = useState("");
   const [showGameplayReview, setShowGameplayReview] = useState(false);
   const [showRecentlyActive, setShowRecentlyActive] = useState(false);
@@ -48,11 +50,16 @@ export default function AdminDashboardPage() {
     data: recentlyActiveResponse,
     isFetching: recentlyActiveLoading,
     isError: recentlyActiveError,
+    fulfilledTimeStamp: recentlyActiveUpdatedAt,
+    refetch: refetchRecentlyActive,
   } = useGetAdminRecentlyActivePlayersQuery(undefined, {
-    skip: !dashboardFocused || !adminMe?.data,
-    pollingInterval: 60000,
+    // Keep the authorized subscription (and last good result) on blur.
+    // Pause only periodic polling, not the initial request.
+    skip: !adminMe?.data,
+    pollingInterval: dashboardFocused ? 60000 : 0,
     skipPollingIfUnfocused: true,
     refetchOnFocus: true,
+    refetchOnReconnect: dashboardFocused,
     refetchOnMountOrArgChange: true,
   });
   const recentlyActive = recentlyActiveResponse?.data;
@@ -116,9 +123,16 @@ export default function AdminDashboardPage() {
           Wordrama Admin
         </p>
         <h1 className="text-3xl font-bold">Admin Dashboard</h1>
-        <p className="mt-2 text-muted-foreground">
-          Signed in as {adminMe?.data?.role ?? "Admin"}
-        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-muted-foreground">
+          <span>Signed in as {adminMe?.data?.role ?? "Admin"}</span>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="text-sm font-medium underline hover:text-foreground"
+          >
+            Sign out
+          </button>
+        </div>
       </div>
 
       {(adminMe?.data?.permissions?.includes("*") || adminMe?.data?.permissions?.includes("content:read")) && (
@@ -180,7 +194,7 @@ export default function AdminDashboardPage() {
               ? "..."
               : recentlyActive?.count ?? "—"
           }
-          actionLabel="View recent players"
+          actionLabel={recentlyActiveError ? "View recent players (refresh failed)" : "View recent players"}
           expanded={showRecentlyActive}
           onClick={() => setShowRecentlyActive((value) => !value)}
         />
@@ -192,9 +206,25 @@ export default function AdminDashboardPage() {
 
       {showRecentlyActive && (
         <section className="mt-4 rounded-xl border bg-card p-5">
-          <h2 className="text-lg font-semibold">Recently Active Players</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold">Recently Active Players</h2>
+            <button
+              type="button"
+              disabled={recentlyActiveLoading || !adminMe?.data}
+              onClick={() => void refetchRecentlyActive()}
+              className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-muted disabled:opacity-50"
+            >
+              {recentlyActiveLoading ? "Refreshing..." : "Refresh"}
+            </button>
+          </div>
           <p className="mt-1 text-sm text-muted-foreground">Accounts with qualifying API activity or recent completed Wordle puzzles in the past five minutes. This is an activity estimate, not live connection presence.</p>
-          {recentlyActiveError && <p className="mt-3 text-sm text-red-500">Unable to load recent player activity.</p>}
+          {recentlyActiveError && (
+            <p role="status" className="mt-3 text-sm text-red-500">
+              {recentlyActive
+                ? "Unable to refresh player activity. Showing the last successful result."
+                : "Unable to load recent player activity. Select Refresh to try again."}
+            </p>
+          )}
           {!recentlyActiveError && !recentlyActive && <p className="mt-3 text-sm text-muted-foreground">Loading activity...</p>}
           {recentlyActive && recentlyActive.players.length === 0 && <p className="mt-3 text-sm text-muted-foreground">No recently active players.</p>}
           {recentlyActive && recentlyActive.players.length > 0 && (
@@ -207,7 +237,12 @@ export default function AdminDashboardPage() {
               ))}
             </div>
           )}
-          <p className="mt-2 text-xs text-muted-foreground">{dashboardFocused ? "Refreshes every 60 seconds while focused." : "Updates paused while unfocused."}</p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {recentlyActiveUpdatedAt
+              ? `Last successful refresh: ${new Date(recentlyActiveUpdatedAt).toLocaleTimeString()}. `
+              : ""}
+            {dashboardFocused ? "Refreshes every 60 seconds while focused." : "Automatic updates paused while unfocused."}
+          </p>
         </section>
       )}
 

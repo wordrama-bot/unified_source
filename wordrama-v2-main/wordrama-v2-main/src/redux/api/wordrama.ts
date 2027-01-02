@@ -772,6 +772,7 @@ export const wordramaApiV3 = createApi({
       query: () => ({
         url: `/api/v3/admin/me`,
         method: "GET",
+        cache: "no-store",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
       }),

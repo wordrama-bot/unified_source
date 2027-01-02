@@ -3,6 +3,8 @@ import { createClient } from '../../utils/supabase/server';
 
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get('code');
+  // Only accept the fixed internal admin destination, never an arbitrary URL.
+  const isAdminLogin = request.nextUrl.searchParams.get('next') === '/admin';
 
   if (code) {
     const supabase = createClient();
@@ -14,7 +16,7 @@ export async function GET(request: NextRequest) {
       const destination =
         data.redirectType === 'PASSWORD_RECOVERY'
           ? '/update-password'
-          : '/';
+          : isAdminLogin ? '/admin' : '/';
 
       const response = NextResponse.redirect(
         new URL(destination, request.url)
@@ -26,7 +28,7 @@ export async function GET(request: NextRequest) {
   }
 
   const response = NextResponse.redirect(
-    new URL('/login', request.url)
+    new URL(isAdminLogin ? '/admin' : '/login', request.url)
   );
 
   response.headers.set('Cache-Control', 'private, no-store');
